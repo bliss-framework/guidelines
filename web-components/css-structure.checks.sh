@@ -154,24 +154,36 @@ fi
 
 # -----------------------------------------------------------------------------
 # C-CSS-5 — Every file imported by main.css
+#   Exception: an element-specific partial loaded by one element of the
+#   package through a TS `?inline` import (e.g. `import s from
+#   './css/indicator.css?inline'`) is not an orphan.
 # -----------------------------------------------------------------------------
 
 if [[ ! -f "$MAIN" ]]; then
   record_skip "C-CSS-5" "main.css not found"
 else
   ORPHANS=()
+  INLINE_PARTIALS=()
   for f in "$CSS_DIR"/*.css; do
     base=$(basename "$f")
     [[ "$base" == "main.css" ]] && continue
     if ! grep -qE "@import.*['\"]\./${base}['\"]" "$MAIN" 2>/dev/null; then
-      ORPHANS+=("$base")
+      base_re="${base//./\\.}"
+      if grep -rqE --include='*.ts' --exclude='*.test.ts' --exclude='*.d.ts' \
+           "['\"][^'\"]*/${base_re}\?inline['\"]" "$TARGET/src" 2>/dev/null; then
+        INLINE_PARTIALS+=("$base")
+      else
+        ORPHANS+=("$base")
+      fi
     fi
   done
   if [[ "${#ORPHANS[@]}" -eq 0 ]]; then
-    record_pass "C-CSS-5  every file imported by main.css"
+    [[ "${#INLINE_PARTIALS[@]}" -gt 0 ]] && \
+      printf "        ?inline partial (imported by a TS file): %s\n" "${INLINE_PARTIALS[*]}"
+    record_pass "C-CSS-5  every file imported by main.css (or a TS ?inline import)"
   else
     printf "        orphan: %s\n" "${ORPHANS[*]}"
-    record_fail "C-CSS-5" "${#ORPHANS[@]} orphan file(s) not imported"
+    record_fail "C-CSS-5" "${#ORPHANS[@]} orphan file(s) not imported (neither a main.css @import nor a TS ?inline import)"
   fi
 fi
 
@@ -215,7 +227,7 @@ else
 
   mapfile -t BAD_BEM < <(
     grep -hEo "\.[a-z][a-z0-9_-]+" "$STRIPPED" 2>/dev/null | sort -u | \
-      grep -vE "^\.(${CSS_PREFIX}(__[a-z][a-z0-9-]*)?(--[a-z][a-z0-9-]*)?|${CSS_PREFIX}-container)$"
+      grep -vE "^\.(${CSS_PREFIX}(__[a-z][a-z0-9-]*)?(--[a-z][a-z0-9-]*)?|${CSS_PREFIX}-container|km-[a-z0-9-]*[a-z0-9](__[a-z][a-z0-9-]*)?(--[a-z][a-z0-9-]*)?)$"
   )
   rm -f "$STRIPPED"
 

@@ -81,12 +81,39 @@ fi
 
 # -----------------------------------------------------------------------------
 # C-RS-3 — docs/ folder exists with the required files
+#   Monorepo root exception: a TARGET whose package.json has a "workspaces"
+#   field and whose README links every package under packages/ (a
+#   `](packages/<name>…)` or `](./packages/<name>…)` link) needs no docs/
+#   folder of its own — the packages carry them → SKIP. Packages still need theirs.
 # -----------------------------------------------------------------------------
 
 REQUIRED_DOCS=(usage.md theming.md examples.md accessibility.md)
 MISSING_DOCS=()
 
-if [[ ! -d "$DOCS_DIR" ]]; then
+IS_MONOREPO_INDEX=0
+if [[ -f "$TARGET/package.json" ]] && grep -q '"workspaces"' "$TARGET/package.json" 2>/dev/null; then
+  RS3_PKGS=0; RS3_UNLINKED=()
+  for pj in "$TARGET"/packages/*/package.json; do
+    [[ -f "$pj" ]] || continue
+    pkg=$(basename "$(dirname "$pj")")
+    RS3_PKGS=$((RS3_PKGS+1))
+    grep -qE "\]\(\.?/?packages/${pkg}([/)#]|\))" "$README" || RS3_UNLINKED+=("$pkg")
+  done
+  if [[ "$RS3_PKGS" -gt 0 && "${#RS3_UNLINKED[@]}" -eq 0 ]]; then
+    IS_MONOREPO_INDEX=1
+  elif [[ "$RS3_PKGS" -gt 0 ]]; then
+    echo "        monorepo root, but README does not link package(s): ${RS3_UNLINKED[*]} — no docs/ exemption"
+  fi
+fi
+
+RS3_DOCS_COMPLETE=1
+for f in "${REQUIRED_DOCS[@]}"; do
+  [[ -f "$DOCS_DIR/$f" ]] || RS3_DOCS_COMPLETE=0
+done
+
+if [[ "$IS_MONOREPO_INDEX" -eq 1 && "$RS3_DOCS_COMPLETE" -eq 0 ]]; then
+  record_skip "C-RS-3" "monorepo root (package.json workspaces) whose README links all $RS3_PKGS package(s) — no docs/ needed here; run C-RS-3 on each package"
+elif [[ ! -d "$DOCS_DIR" ]]; then
   record_fail "C-RS-3" "docs/ folder does not exist at $TARGET/docs"
   for f in "${REQUIRED_DOCS[@]}"; do MISSING_DOCS+=("$f"); done
 else

@@ -210,6 +210,19 @@ keyboard set `<meta name="viewport" content="… interactive-widget=resizes-cont
 — that's a **consumer responsibility** (the component can't set the host
 page's viewport meta); document it in `docs/usage.md`.
 
+**Opening with the keyboard up is opt-in: `fullscreen-autofocus`** (C-RO-18). A
+phone sheet that holds a field the user types into (a search box, a date field)
+opens with the keyboard DOWN by default, the list / calendar fully visible; the
+boolean input `fullscreen-autofocus` (`shouldFullscreenAutofocus`,
+`toBool('default-false')`) focuses that field on open, so the keyboard comes up
+for type-first use. The focused field must be IN the sheet (the page behind the
+modal sheet is inert): a component whose field is optional in the sheet brings
+it in when autofocus is on (web-daterangepicker relocates its input into the
+header, as `show-fullscreen-input` does). A sheet with nothing to type into has
+no such input. Exception: a sheet opened from an edit already in progress
+(web-grid's combobox / autocomplete cell sheet, Excel model) always focuses its
+field — the user is mid-typing.
+
 ### 4. Safe-area insets — all four edges, not just top/bottom
 
 The full-screen sheet must keep its **content** inside the display's safe
@@ -345,6 +358,8 @@ have it read `--base-*` directly) exactly as C-CS-10 Kind B requires.
    JS is mode-aware).
 8. **The media query touches geometry only** — no colors, no variable
    redeclarations. Theming and dark mode keep working unchanged.
+9. **A phone sheet with a typeable field takes `fullscreen-autofocus`**
+   (default off: keyboard down on open; on: the in-sheet field is focused).
 
 ### Never
 

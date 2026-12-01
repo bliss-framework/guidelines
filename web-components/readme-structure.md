@@ -42,6 +42,12 @@ on GitHub, npm, jsDelivr, and most package registries. Absolute URLs
 break when the package is browsed offline or vendored — **always use
 relative links** between in-package docs.
 
+**Monorepo root.** The layout above is per **package**. A monorepo root
+(`package.json` with `workspaces`) is an index: its README links each
+package under `packages/` (`[…](packages/<name>)`, ideally its README and
+docs) and needs **no `docs/` folder of its own** — C-RS-3 skips it. Every
+package still carries its own `README.md` + `docs/`.
+
 ---
 
 ## Why split this way

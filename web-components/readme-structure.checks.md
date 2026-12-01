@@ -80,6 +80,13 @@ Expect: `usage.md`, `theming.md`, `examples.md`, `accessibility.md`.
 **Pass:** All four files exist (three if D-RS-2 = B, with
 README-side a11y paragraph in lieu).
 
+**Skip — monorepo root:** a target whose `package.json` has a
+`workspaces` field and whose README links every package under
+`packages/` (`](packages/<name>…)` or `](./packages/<name>…)`) needs no
+`docs/` folder of its own → SKIP with a reason. Run the check on each
+package — packages still need their `docs/`. A root that doesn't link all
+its packages gets no exemption.
+
 **Failure mode:** Deep docs got pushed into the README, or the
 README links to files that don't exist.
 

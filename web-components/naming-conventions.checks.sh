@@ -244,9 +244,11 @@ fi
 
 # -----------------------------------------------------------------------------
 # C-NC-4 (auto portion) — *Callback fields must not be fire-and-forget (=> void)
-#   The seam is the return value: a function whose return is ignored is an
-#   event (on*), not a callback. A void-returning *Callback is an event
-#   wearing the wrong suffix → rename to on*.
+#   The seam (D-NC-26, revised 2026-11-28): a function whose return is ignored
+#   and that nothing waits on is an event (on*), not a callback. A
+#   void-returning *Callback is an event wearing the wrong suffix → rename to
+#   on* — unless the component relies on it doing part of its job
+#   (dismissCallback, afterExitCallback): accept those in VALIDATION-NOTES.
 #   before*Callback interceptors are EXEMPT — their return (false / modified
 #   args) is consumed. So are content providers: a render*Callback, or any
 #   *Callback that receives an HTMLElement, writes its result into the element it gets
@@ -288,7 +290,7 @@ else
   else
     echo "$VOID_CALLBACKS" | sed 's|^|        |'
     BAD_CB_COUNT=$(echo "$VOID_CALLBACKS" | wc -l)
-    record_fail "C-NC-4" "$BAD_CB_COUNT void-returning *Callback field(s) — these are events, rename to on*"
+    record_fail "C-NC-4" "$BAD_CB_COUNT void-returning *Callback field(s) — an event → rename to on*; a job the component relies on → note it in VALIDATION-NOTES"
   fi
 fi
 
@@ -363,9 +365,10 @@ else
   #   .<prefix>__<element>            — block element
   #   .<prefix>__<element>--<modifier> — block element modifier
   #   .<prefix>-container             — Svelte container class
+  #   .km-<name>[__el][--mod]         — core-shared classes (ICON_CSS .km-icon, SHEET_CHROME_CSS .km-drawer)
   mapfile -t BAD_CLASSES < <(
     grep -hEo "\.[a-z][a-z0-9_-]+" "$STRIPPED" 2>/dev/null | sort -u | \
-      grep -vE "^\.(${CSS_PREFIX}(__[a-z][a-z0-9-]*)?(--[a-z][a-z0-9-]*)?|${CSS_PREFIX}-container)$"
+      grep -vE "^\.(${CSS_PREFIX}(__[a-z][a-z0-9-]*)?(--[a-z][a-z0-9-]*)?|${CSS_PREFIX}-container|km-[a-z0-9-]*[a-z0-9](__[a-z][a-z0-9-]*)?(--[a-z][a-z0-9-]*)?)$"
   )
   rm -f "$STRIPPED"
 
@@ -458,6 +461,134 @@ else
 fi
 
 # -----------------------------------------------------------------------------
+# C-NC-14 — Svelte: lowercase on* props are native DOM events only (D-NC-29)
+#   A lowercase on* prop must be an event the browser dispatches (forwarded
+#   untouched); everything the component defines is on + PascalCase.
+#   Object-literal values (`onclick: (ctx) => {`) are skipped.
+# -----------------------------------------------------------------------------
+
+if [[ "$IS_SVELTE" -ne 1 ]]; then
+  record_skip "C-NC-14" "not a Svelte component"
+else
+  NATIVE_EVENT_RE='^(abort|animation[a-z]+|auxclick|beforeinput|beforetoggle|blur|cancel|change|click|close|composition[a-z]+|contextmenu|copy|cut|dblclick|drag[a-z]*|drop|error|focus|focusin|focusout|input|invalid|keydown|keypress|keyup|load|mouse[a-z]+|paste|pointer[a-z]+|reset|resize|scroll|scrollend|select|selectionchange|submit|toggle|touch[a-z]+|transition[a-z]+|wheel)$'
+  LOWER_ON_LINES=$(grep -rEn "^\s*on[a-z]+\??\s*:\s*\(" "$SRC_DIR" --include=*.svelte --include=*.svelte.ts 2>/dev/null | \
+                   grep -vE "=>\s*\{\s*$")
+  BAD_ON_LINES=""
+  while IFS= read -r line; do
+    [[ -z "$line" ]] && continue
+    prop=$(printf '%s' "${line#*:*:}" | grep -oE "on[a-z]+" | head -1)
+    event="${prop#on}"
+    if ! [[ "$event" =~ $NATIVE_EVENT_RE ]]; then
+      BAD_ON_LINES="${BAD_ON_LINES}${line}"$'\n'
+    fi
+  done <<< "$LOWER_ON_LINES"
+  BAD_ON_COUNT=$(printf '%s' "$BAD_ON_LINES" | grep -c .)
+  if [[ "$BAD_ON_COUNT" -eq 0 ]]; then
+    record_pass "C-NC-14 lowercase on* props are native DOM events only"
+  else
+    printf '%s' "$BAD_ON_LINES" | head -5 | sed 's|^|        |'
+    record_fail "C-NC-14" "$BAD_ON_COUNT lowercase on* prop(s) that aren't native events — component events are on + PascalCase (onOpenChange)"
+  fi
+fi
+
+# -----------------------------------------------------------------------------
+# C-NC-15 — Motion is CSS: no animation switches, no literal durations
+#   core `motion` is the one "animate or not" switch (SPEC §12.16): no
+#   is…AnimationEnabled / enable-animation property; one animation is tuned by
+#   its --<prefix>-<what>-animation-duration token, defaulting to a speed token.
+#   Scans the package sources (src/, or packages/*/src/ in a monorepo), never
+#   example routes, tests or vendored core.
+# -----------------------------------------------------------------------------
+
+MOTION_DIRS=()
+[[ -d "$SRC_DIR" ]] && MOTION_DIRS+=("$SRC_DIR")
+for d in "$TARGET"/packages/*/src; do [[ -d "$d" ]] && MOTION_DIRS+=("$d"); done
+if [[ ${#MOTION_DIRS[@]} -eq 0 ]]; then
+  record_skip "C-NC-15" "no source directory"
+else
+  NC15_EXCLUDE='/node_modules/|/dist/|/dev/|/routes/|/vendor/|\.test\.|\.spec\.|\.d\.ts:'
+  # Switch-shaped names only (is… / enable-… / …-enabled); a limit or a duration is fine.
+  SWITCH_RE="(configKey|attribute): ?'((is|should|has|can|enable|disable)[^']*([Aa]nimat|[Mm]otion|[Tt]ransition)|[^']*([Aa]nimat|[Mm]otion|[Tt]ransition)[^']*[Ee]nabled)[^']*'|(^|\s)(is|should|has|can|enable)[A-Za-z]*(Animation|Animated|Motion|Transitions?)(Enabled|Disabled)?\??\s*:"
+  MOTION_SWITCHES=$(grep -rnE "$SWITCH_RE" "${MOTION_DIRS[@]}" --include=*.ts --include=*.svelte 2>/dev/null \
+      | grep -vE "$NC15_EXCLUDE")
+  # Comments dropped; var(...) (and its fallbacks) removed before looking for a bare time.
+  LITERAL_TIMES=$(grep -rnE "(animation|transition)(-duration)?\s*:" "${MOTION_DIRS[@]}" \
+        --include=*.css --include=*.scss --include=*.svelte 2>/dev/null \
+      | grep -vE "$NC15_EXCLUDE" | grep -vE ':[0-9]+:\s*(\*|//|/\*)' \
+      | sed -E 's/var\([^()]*(\([^()]*\)[^()]*)*\)//g' \
+      | grep -E '[ :,(][0-9]*\.?[0-9]+m?s\b' | grep -vE '[ :,]0m?s\b')
+  NC15_FAIL=""
+  [[ -n "$MOTION_SWITCHES" ]] && NC15_FAIL+="animation on/off property (core motion is the one switch; tune with --<prefix>-<what>-animation-duration):"$'\n'"$MOTION_SWITCHES"$'\n'
+  [[ -n "$LITERAL_TIMES" ]] && NC15_FAIL+="literal animation / transition time (use var(--<prefix>-transition-*)):"$'\n'"$LITERAL_TIMES"$'\n'
+  if [[ -n "$NC15_FAIL" ]]; then record_fail "C-NC-15" "$NC15_FAIL"
+  else record_pass "C-NC-15 motion is CSS: no animation switches, no literal durations"; fi
+fi
+
+# -----------------------------------------------------------------------------
+# C-NC-16 — Internal verbs come from the registry (D-NC-30)
+#   Declarations (methods, functions, arrow fields / consts) named emit/sync/
+#   mirror/calculate/project/begin/finish/engage/apply* or _on* fail; notify* is
+#   listed for review only. perl reads each file whole, so a signature split over
+#   lines is found; a call (`syncFoo(x);`) reaches `;` before `{` and isn't.
+#   Skips tests, dist, example routes, vendored core.
+# -----------------------------------------------------------------------------
+
+# Usage: perl -e "$NC16_SCANNER" <verb alternation> <include _on* 0|1> FILE...
+# Prints file:line: first line of each declaration.
+NC16_SCANNER='
+my ($verbs, $include_on, @files) = @ARGV;
+my $name = $include_on ? qr/(?:_?(?:$verbs)[A-Z]\w*|_on[A-Z]\w*)/ : qr/_?(?:$verbs)[A-Z]\w*/;
+my $mods = qr/(?:(?:private|protected|public|static|async|override|readonly|get|set)\s+)*#?/;
+my $generic = qr/(?:<[^<>]*(?:<[^<>]*>[^<>]*)*>)?/;
+my $params = qr/\((?:[^;{}()]|\((?:[^;{}()]|\([^;{}()]*\))*\))*\)/;
+my $return = qr/(?:\s*:\s*[^;{}=]+?)?/;
+for my $file (@files) {
+  open(my $fh, "<", $file) or next;
+  my $text = do { local $/; <$fh> };
+  close $fh;
+  my @hits;
+  push @hits, $-[0] while $text =~ /^[ \t]*$mods($name)\s*$generic\s*$params$return\s*\{/mg;
+  push @hits, $-[0] while $text =~ /^[ \t]*(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*($name)\b/mg;
+  push @hits, $-[0] while $text =~ /^[ \t]*(?:export\s+)?(?:(?:const|let|var)\s+|$mods)($name)\s*(?::[^=;]+)?=\s*(?:async\s+)?(?:$params|\w+)$return\s*=>/mg;
+  my %seen;
+  for my $offset (sort { $a <=> $b } grep { !$seen{$_}++ } @hits) {
+    my $line = 1 + (substr($text, 0, $offset) =~ tr/\n//);
+    my ($first) = substr($text, $offset) =~ /^[ \t]*([^\n]*)/;
+    $first =~ s/\s*\{?\s*$//;
+    print "$file:$line: $first\n";
+  }
+}'
+
+VERB_DIRS=()
+[[ -d "$SRC_DIR" ]] && VERB_DIRS+=("$SRC_DIR")
+for d in "$TARGET"/packages/*/src; do [[ -d "$d" ]] && VERB_DIRS+=("$d"); done
+if [[ ${#VERB_DIRS[@]} -eq 0 ]]; then
+  record_skip "C-NC-16" "no source directory"
+elif ! command -v perl >/dev/null 2>&1; then
+  record_skip "C-NC-16" "perl not found (needed to read multi-line declarations)"
+else
+  NC16_EXCLUDE='/node_modules/|/dist/|/routes/|/vendor/|\.test\.|\.spec\.|\.d\.ts$'
+  mapfile -t NC16_FILES < <(find "${VERB_DIRS[@]}" -type f \( -name '*.ts' -o -name '*.js' -o -name '*.svelte' \) 2>/dev/null \
+      | grep -vE "$NC16_EXCLUDE" | sort)
+  BAD_VERBS=""
+  NOTIFY_NAMES=""
+  if [[ ${#NC16_FILES[@]} -gt 0 ]]; then
+    BAD_VERBS=$(perl -e "$NC16_SCANNER" 'emit|sync|mirror|calculate|project|begin|finish|engage|apply' 1 "${NC16_FILES[@]}")
+    NOTIFY_NAMES=$(perl -e "$NC16_SCANNER" 'notify' 0 "${NC16_FILES[@]}")
+  fi
+  if [[ -n "$BAD_VERBS" ]]; then
+    echo "$BAD_VERBS" | sed 's|^|        |'
+    record_fail "C-NC-16" "$(echo "$BAD_VERBS" | wc -l) declaration(s) use a verb outside the registry (dispatch / reconcile / compute / start / complete / handle / process — D-NC-30)"
+  else
+    record_pass "C-NC-16 internal verbs come from the registry"
+  fi
+  if [[ -n "$NOTIFY_NAMES" ]]; then
+    echo "        review — notify* must show a message to the user, else dispatch*:"
+    echo "$NOTIFY_NAMES" | sed 's|^|          |'
+  fi
+fi
+
+# -----------------------------------------------------------------------------
 # Summary
 # -----------------------------------------------------------------------------
 
@@ -473,6 +604,8 @@ echo "    [semi]   C-NC-5  (interceptors use before*Callback — needs return-ty
 echo "    [semi]   C-NC-7  (ATTRIBUTE_TABLE drives observedAttributes — needs reading impl)"
 echo "    [semi]   C-NC-12 (no magic strings inline — needs duplicate-detection + judgment)"
 echo "    [manual] C-NC-10 (validate* vs check* per their semantics)"
+echo "    [semi]   C-NC-16 (notify* hits above: a visible user message, else dispatch*)"
+echo "    [manual] C-NC-17 (no bare positional booleans; find* only for walks)"
 echo "  Run the .checks.md prose for those, or use /validate-naming-conventions."
 
 if [[ "$FAIL" -gt 0 ]]; then

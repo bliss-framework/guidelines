@@ -288,7 +288,8 @@ vs show/hide + `isVisible` (display only); select/deselect vs
 check/uncheck vs focus vs highlight; add/insert/create;
 remove/delete/clear/reset/discard; cancel/abort/dismiss; commit/apply;
 update/replace/refresh/reload; search/filter (`term`);
-move/reorder/drag-drop; `destroy` the only teardown verb;
+move/reorder/drag-drop; duplicate (in-place copy) vs copy/cut/paste
+(clipboard only); `destroy` the only teardown verb;
 `scrollTo<Thing>()` → `Promise<boolean>`.
 
 **Rationale:** the same verb meant different things across components
@@ -448,6 +449,14 @@ pure-admin's toasts already say `variant` with the contract's role names
 web-multiselect (`type?: MessageType`, `'error'`), web-daterangepicker
 (`type?: MessageSeverity`, `'error'`).
 
+**Exception 2026-11-12 — Microsoft Fluent wrappers:** libraries that wrap or
+mirror Microsoft Fluent UI (svelte-fluentui) use Fluent's intent name
+`'error'` instead of `'danger'` (Fluent v9 MessageBar / Toast `intent`,
+Field `validationState`, Fluent Blazor `MessageIntent.Error`), so the API
+matches Microsoft's docs. Colour tokens may still say `danger` (Fluent's own
+`colorStatusDanger*`). Destructive *actions* (`isDanger` on action items) are
+a separate concept and keep `danger`.
+
 **Shows messages / loaders:** yes / no
 
 ---
@@ -461,6 +470,32 @@ attribute); page-wide via core `/locale`
 per-key merge instance → page → English; no per-string `*-text`
 attributes; no built-in language tables in components; months /
 weekdays / numbers from `Intl`; empty-list text key `empty`.
+
+**Amended 2026-11-19 (key format):** keys are flat `<elementType>.<name>` — types `buttons`, `tooltips`,
+`ariaLabels`, `placeholders`, `headers`, `labels`, `messages`, `errors`, `menuItems`, `columnHeaders`; no nested
+groups; the full key is `<component>.<elementType>.<name>`. The page-wide `window.components.locale.labels` is
+ONE flat dictionary of full keys (no per-tag objects). `formatLabelCallback` → `translateCallback` (full key;
+`null` = not mine; instance keys never sent to it).
+**Rationale:** the apps' translation files (gcp-documenthub admin, decision D1: `<scope>.<elementType>.<key>`)
+already use this shape, so a component's texts sit in the app's JSON as they are; a button's caption and its
+longer tooltip need separate keys (`buttons.save` "Save" / `tooltips.save` "Save changes (Ctrl+S)"); a flat
+file is easier to edit and sort. The callback mirrors keen-pure-admin's `translate(key, params)`.
+**Same day — one text, one key:** a visible text names its element (no `aria-label` on a text button,
+`aria-labelledby` to a visible caption), so no `ariaLabels.*` twin exists; the twins that remain (icon buttons:
+tooltip + screen-reader name) share `<name>`, and core falls an unset `ariaLabels.x` / `tooltips.x` back to a
+customized sibling. **Rationale:** translating only the visible caption left the spoken name in English
+(web-dropzone's `labels.prompt` / `ariaLabels.prompt`).
+**Amended 2026-11-22 (label values = the spot's context):** a dynamic text passes its text spot's callback
+context as `{ ctx }` (`labels.text(key, { ctx })`); templates read `{ctx.<path>}` (core resolves dotted paths).
+A spot's existing `get*Callback(ctx)` gets the SAME context and stays the last resort (callback → label chain →
+English); NO new text callbacks unless a real need comes up (user: callbacks predate the labels system) — a label
+template + `translateCallback` (`params.ctx`) cover the rest. A context whose text depends on a quantity has `ctx.count` = the
+number the text's noun agrees with. Core formats only (dotted paths, locale numbers, escaping) — plurals / select
+belong to the app's i18n library through `translateCallback` (`params.ctx`, raw numbers).
+**Rationale:** per-key ad-hoc params (`{count}` here, `{item}` there, nothing on placeholders) meant each label
+had its own undocumented variable set, different from its callback's context; `ctx.count` lets ONE generic
+bridge (`i18next.t(key, { ...params, count: params.ctx?.count })`) pluralize every key of every component; core
+stays a resolver, not an i18n library. First adopter: web-multiselect.
 
 **Rationale:** `labels` / `customStrings` / `STATUS_LABELS` / ~8 `*Text`
 keys and five names for "empty" — one surface, one merge order.
@@ -482,16 +517,54 @@ already used kebab.
 
 ---
 
-## D-NC-26 — `on*` is reserved for event twins
+## D-NC-26 — `*Callback` = the component relies on it; `on*` = an event
 
-**Decided 2026-10-27.** `on<Name>` exists only as the twin of an emitted
-event (`onRowChange` ⇔ `'row-change'`) or a Svelte event prop. Options-bag
-hooks: return used → `before*Callback`; notification only → plain
-`*Callback` (core positioning `onBeforeCompute` → `beforeComputeCallback`,
-`onPlaced` → `placedCallback`).
+**Decided 2026-10-27, revised 2026-11-28.** One test for every consumer-supplied function — a
+component input, a Svelte prop, a core helper's options bag alike, whether or not a DOM event exists:
 
-**Rationale:** an `on*` name promises a matching DOM event; helper option
-bags have none, so the name was a false promise.
+- **`*Callback`** — the component **uses the return value** (`before*Callback`, `get*Callback`,
+  `render*Callback`, …), **or** it **hands part of its own job to the caller and relies on that work
+  happening**: it doesn't do that part itself, or it skips its own default because the hook took over
+  (`startModalSession({ dismissCallback })` — the caller closes the panel and calls `end()`;
+  `animateOut({ afterExitCallback })` — the caller removes / collapses the elements; a state store's
+  `saveStateCallback` — the caller persists instead of localStorage; a sheet's `backCallback` — the
+  caller goes up a level instead of the sheet closing). Name it after the job.
+- **`on*`** — an **event handler**: the component dispatches what happened, ignores the return value
+  and works the same when nothing handles it (`onPlaced`, `onSelectionChange`, `onDragMove`,
+  `onLoadingChange`, `onError`, an element's event twin `onRowChange` ⇔ `'row-change'`).
+
+Vocabulary: these are **events** that are **dispatched**; never "notify" / "notification", which
+means a message the user sees (D-NC-30).
+
+**Rationale:** a hook whose return is ignored and that nothing waits on is an event, whatever its
+surface — a matching DOM event is not the test. `*Callback` tells the reader "this must do
+something": the component uses the answer or depends on the work. The 2026-10-27 wording ("`on*`
+only for event twins; an options-bag notification is a plain `*Callback`") is withdrawn: it named
+pure events `placedCallback` / `changeCallback` / `selectCallback`.
+
+---
+
+## D-NC-29 — Svelte: native events vs component events
+
+**Decided 2026-11-10** (Svelte only; N/A for web components). In a
+Svelte component, an `on*` prop is lowercase only when it is a native
+DOM event the browser dispatches, forwarded untouched (`onclick`,
+`oninput`, `onkeydown` — via `...rest` or explicit forwarding, handler
+gets the native `Event`). Every event the component defines is
+`on` + PascalCase with one `ctx` (`onChange({ value })`,
+`onOpenChange({ open })`, `onFileUpload(ctx)`), even when the name
+sounds native. Never re-shape a native handler; never a lowercase name
+the browser doesn't dispatch.
+
+**Rationale:** Svelte 5 event attributes on elements are case-sensitive,
+so native names must stay lowercase; component props have no such
+constraint. Considered and rejected: all-lowercase component events
+(`onselectedoptionschange`) — unreadable, and it splits the API between
+lowercase events and camelCase `*Callback`s. With this rule a consumer
+learns a handful of native exceptions. Reference: svelte-fluentui 2.0.
+Checked by C-NC-14.
+
+**Your deviations:** ____________
 
 ---
 
@@ -506,6 +579,56 @@ action items use core's `{ text, onClick, cssClass }`; `cssClass` (not
 **Rationale:** each was a two- or three-way split in the audit
 (`formFieldId` / `formFieldName` / `name`, `'multi'` / `'multiple'`,
 `root` / `container`, `className` / `cssClass`).
+
+**Added 2026-12-01:** a popup that can open on focus is controlled by
+`openTrigger` / `open-trigger` = `'focus' | 'typing' | 'manual'` (default
+`'focus'`; `manual` = only deliberate acts: `open()` / `toggle()` and
+↓ / Alt+↓, which open in every mode) — one name whatever the popup is (web-daterangepicker's
+`calendar-open-trigger` renamed; web-multiselect gained it; web-grid's
+`open-dropdown-on-focus` boolean follows later). Rationale: a `<label>`
+click focuses the control (core rc29), so "does focus open the popup" is
+the app's choice in every component, under one name.
+
+---
+
+## D-NC-30 — Internal verbs, lookups and parameters
+
+**Decided 2026-11-24** (svelte-treeview + web-treeview review). The verb
+registry covers private names too:
+
+- `dispatch*` fires an event or a consumer's `on*` callback; `notify*` is
+  reserved for a visible user message; `announce*` is a screen-reader
+  announcement. No `emit*` method names (core's `emit()` is core's API).
+- `reconcile*` replaces `sync*` / `mirror*`; `compute*` (no side
+  effects) replaces `calculate*` / `project*`; `process*` runs a batch or
+  command (`applyChanges` → `processChanges`); `start*` / `complete*` are
+  the ends of an operation (not `begin*` / `finish*` / `engage*`);
+  `_handle*` replaces `_on*`; `apply` is never a method name.
+- Lookups: `get*` by key or derivation; `find*` only for a walk whose
+  result may be absent (core `findScrollContainer`). A walk is not renamed
+  to `get*` to satisfy the rule.
+- `sort` (rule) vs `reorder` (gesture): a sort's event is `<domain>-sort`.
+- Modifier flags are `is*Pressed`. No bare positional booleans → an
+  options object with `is*` / `should*` keys; a dead parameter is removed;
+  inside an rc a data-destroying misread keeps the old boolean with a
+  deprecation warning.
+- `*Size` also covers a batch size (items per step, not a limit).
+- A `*Member` without `get*Callback` is right for structural members
+  (id / path / parentPath / level / server-provided hasChildren) and
+  write-back members (`orderMember`) — recorded under C-NC-6.
+
+**Rationale:** the treeview naming pass found the same idea spelled five
+ways (`_notifySelectionChanged`, `_emitTreeChanged`, `_markNodesChanged`,
+`fireDrop`, …) and handlers named like event twins (`_onNodeClicked`).
+An earlier blanket rule "lookups are `get*`, never `find*`" was too
+strict — it would have renamed DOM walks whose result may be absent,
+making the names less accurate.
+
+**Recorded per-component exceptions** (treeviews, in their
+VALIDATION-NOTES / REVIEW): `node{Input,Output}TransformationCallback`
+keep their direction names; `indexerTimeout` / `touchDragDelay` /
+`scrollHighlightTimeout` stay (no `*Ms` rule); `revealedPaths`,
+`toggleFocusedSelect`.
 
 ---
 
@@ -524,9 +647,11 @@ Naming conventions decisions:
 - D-NC-7  *Member + get*Callback pair:  A / B / C / D
 - D-NC-8  before*Callback interceptors: A — <list> / B none
 - D-NC-9  ATTRIBUTE_TABLE:               yes / no — <reason>  (N/A for Svelte)
-- D-NC-10 TS interface suffixes:        Config / EventDetail / Context / Spec / (none)  (cites D-CST-7)
+- D-NC-10 TS interface suffixes:        Config / Options / Result / EventDetail / Context / Spec / (none)  (cites D-CST-7)
 - D-NC-11 controller / context:         <Controller interface>; presentation fields yes / no
 - D-NC-12 action items:                 A — <surfaces> / B none
+- D-NC-29 Svelte event casing:          compliant / deviations: <list>  (N/A for web components)
+- D-NC-30 internal verbs / lookups / params: compliant / deviations: <list>
 - D-NC-13..27 suite-wide rules (2026-10-27): compliant / deviations: <list>
   - D-NC-15 boolean attributes:         <key → attribute list>
   - D-NC-16 disabled / readonly:        yes / N/A (not form-participating)

@@ -52,7 +52,7 @@ Current tier totals across the checks (CSS structure + theme container
 + base variables + color scheme + component structure + naming
 conventions + readme structure + custom-elements-manifest +
 responsive-overlay + publish-command + release-notes + example-pages +
-core-adoption):
+core-adoption + testing):
 
 | Triad | auto | semi | manual | total |
 |-------|-----:|-----:|-------:|------:|
@@ -69,9 +69,10 @@ core-adoption):
 | release-notes | 9 | 2 | 1 | 12 |
 | example-pages | 3 | 0 | 1 | 4 |
 | core-adoption | 7 | 5 | 1 | 13 |
-| **Total** | **87** | **50** | **21** | **158** |
+| testing | 9 | 2 | 1 | 12 |
+| **Total** | **96** | **52** | **22** | **170** |
 
-That’s roughly 55% auto, 32% semi, 13% manual — most of the rulebook
+That’s roughly 56% auto, 31% semi, 13% manual — most of the rulebook
 *can* be mechanized; the open work is writing the runner script(s).
 
 ## When to consult which file
@@ -92,6 +93,7 @@ That’s roughly 55% auto, 32% semi, 13% manual — most of the rulebook
 | Scaffolding or editing a component's `/publish` slash-command (release flow: pre-checks, version resolution, CHANGELOG / README handling, commit) | [publish-command.md](./publish-command.md) → implement → [.checks](./publish-command.checks.md) |
 | Writing the upgrade guide for a published version — `release-notes/<version>.md` (header, Requirements, `- [ ]` Upgrade checklist, Breaking / Behaviour changes, …), the baseline rules (consolidated guide for a final after rcs), README What's New links | [release-notes.md](./release-notes.md) → [.decisions](./release-notes.decisions.md) → implement → [.checks](./release-notes.checks.md) |
 | Adding or changing examples on a component's example site (`examples-*.html`) — the permanent `TH07`-style section code on every example `<h2>` | [example-pages.md](./example-pages.md) → [.decisions](./example-pages.decisions.md) → implement → [.checks](./example-pages.checks.md) |
+| Setting up or changing a component's Playwright e2e suite — `e2e/fixtures.ts` on the devkit's base test (page-error guard, console capture, fixed clock), `test/*.html` fixture pages and their ready signal (`<html data-fixture-ready>`), `window.fixture` page hooks, the shared event recorder, contrast / viewport / property helpers, no fixed sleeps, browser projects and scripts | [testing.md](./testing.md) → [.decisions](./testing.decisions.md) → implement → [.checks](./testing.checks.md) |
 | Looking for a concrete worked example | [example-web-player.md](./example-web-player.md) |
 
 If the task touches more than one topic, read every applicable `.md` before
@@ -104,7 +106,7 @@ package identity, and CSS prefix. Then read in order:
 `component-structure.md` → `naming-conventions.md` → `css-structure.md`
 → `theme-container.md` → `base-variables.md` → `color-scheme.md` →
 `core-adoption.md` (web-components) → `readme-structure.md` →
-`responsive-overlay.md` (panel-opening components) →
+`responsive-overlay.md` (panel-opening components) → `testing.md` →
 `example-web-player.md`. The ordering mirrors
 how you'd actually build the component: intake first; then
 architecture (layers / classes / interfaces); then naming (tag /
@@ -136,7 +138,7 @@ of the component's README.
 - [ ] No Manager layer unless it coordinates two or more Logic classes
       (Bliss "Management only if adds value" rule).
 - [ ] TS interface suffixes from the closed set
-      (`Config` / `EventDetail` / `Context` / `Spec` / none).
+      (`Config` / `Options` / `Result` / `EventDetail` / `Context` / `Spec` / none).
 - [ ] No premature interfaces (`IFoo` with one implementation).
 
 ### Naming conventions
@@ -151,10 +153,10 @@ of the component's README.
       and match the other components for the same concept (D-NC-15).
 - [ ] Events are `<state>-change` (whole new state) or `<domain>-<verb>`,
       1–2 words; `change` only for the form value (D-NC-18).
-- [ ] Events (return ignored — fire-and-forget) use `on*` and/or a bare
-      `CustomEvent`. `on*` is reserved for event twins; `*Callback` is
-      **reserved** for functions whose return value the component uses
-      (plus options-bag notification hooks, D-NC-26).
+- [ ] Events (return ignored, nothing waits on it) use `on*` and/or a bare
+      `CustomEvent`, in an options bag too; `*Callback` is **reserved** for
+      functions whose return value the component uses or that do part of
+      its job it relies on (`dismissCallback`, `afterExitCallback`) — D-NC-26.
 - [ ] Callbacks (return consumed): interceptors use `before*Callback`;
       data extractors use `get*Callback` paired with a same-stem `*Member`;
       behavior providers use plain `*Callback`. One `ctx`, never
@@ -314,6 +316,14 @@ of the component's README.
 - [ ] Every non-core copy of a core algorithm has a `docs/parity.md` row.
 - [ ] `./core-adoption.checks.sh <package>` passes.
 
+### Testing
+- [ ] Specs import `test` / `expect` from `e2e/fixtures.ts`, which extends
+      the devkit's base test (page-error guard).
+- [ ] Fixture pages call `markFixtureReady()`; specs open them with
+      `loadFixture`. Page hooks live under `window.fixture`.
+- [ ] No fixed sleep waits for state; no local copy of a shared helper.
+- [ ] `./testing.checks.sh <package>` passes.
+
 ### Release notes
 - [ ] Every published version has `release-notes/<version>.md` in the
       template's shape (header, Contents, Requirements, `- [ ]` Upgrade
@@ -387,7 +397,6 @@ written):
 - `accessibility.md` — keyboard navigation, ARIA, focus visibility
 - `shadow-dom-events.md` — composed events, slot composition, event bubbling
 - `typescript.md` — type exports, declaration files, dual UMD/ESM publishing
-- `testing.md` — Playwright fixtures, contrast suites, snapshot conventions
 - `packaging.md` — `dist/` layout, package.json `exports` field, CDN-friendliness. (The Custom Elements Manifest slice of packaging — the `customElements` / `web-types` fields, the tarball artifacts, webcomponents.org discoverability — is already covered by `custom-elements-manifest.md`; `packaging.md` would pick up the rest.)
 - `svelte-component-shell.md` — the Svelte-specific equivalent of
   `theme-container.md`, expanded with SSR / hydration / stores notes once

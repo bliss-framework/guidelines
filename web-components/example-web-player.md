@@ -585,7 +585,8 @@ of what each rule lives in.
 
 ### Playwright contrast spec (`e2e/dark-mode.spec.ts`)
 
-Reuse the contrast-ratio helpers from `web-grid/e2e/dark-mode.spec.ts`. Assert
+Use the shared contrast helpers from `@keenmate/web-components-devkit/playwright`
+([testing.md](./testing.md)). Assert
 ≥ 3:1 for each visible element:
 
 ```ts

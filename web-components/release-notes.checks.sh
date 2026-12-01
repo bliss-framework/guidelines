@@ -73,6 +73,20 @@ CHANGELOG="$(find_doc CHANGELOG.md)"
 README="$(find_doc README.md)"
 PKG_JSON="$TARGET/package.json"
 
+# Lockstep monorepo (release-notes.md "Location and shipping"): a package with no notes folder whose README links
+# to release-notes/ and a sibling package (same repo) that HAS release-notes/ — the notes live in the sibling.
+if [[ ! -d "$NOTES_DIR" ]]; then
+  REPO_ROOT="$(git -C "$TARGET" rev-parse --show-toplevel 2>/dev/null)"
+  SIBLING_NOTES=""
+  if [[ -n "$REPO_ROOT" && -f "$TARGET/README.md" ]] && grep -q "release-notes/" "$TARGET/README.md"; then
+    SIBLING_NOTES="$(find "$REPO_ROOT/packages" -mindepth 2 -maxdepth 2 -type d -name release-notes 2>/dev/null | head -1)"
+  fi
+  if [[ -n "$SIBLING_NOTES" ]]; then
+    record_skip "C-RN-1 … C-RN-9" "lockstep monorepo: notes live in ${SIBLING_NOTES#$REPO_ROOT/} (this README links there)"
+    print_summary
+    exit 0
+  fi
+fi
 if [[ ! -d "$NOTES_DIR" ]]; then
   record_fail "C-RN-1" "no release-notes/ folder — the convention isn't adopted yet; write the notes for the next publish (D-RN-3)"
   record_skip "C-RN-2 … C-RN-9" "nothing to check without release-notes/"
@@ -105,6 +119,22 @@ has_notes() {
   return 1
 }
 
+# A quiet patch — a final X.Y.Z with Z > 0 whose CHANGELOG section has only
+# "### Fixed" / "### Internal" subsections — needs no notes file (release-notes.md
+# → Which versions get notes).
+is_quiet_patch() {
+  [[ "$1" =~ ^[0-9]+\.[0-9]+\.[1-9][0-9]*$ ]] || return 1
+  local other
+  other=$(tr -d '\r' < "$CHANGELOG" | awk -v v="$1" '
+    /^## \[/ { inside = index($0, "## [" v "]") == 1; next }
+    inside && /^### / {
+      h = $0; sub(/^### +/, "", h); sub(/[[:space:]]*(—|-).*$/, "", h)
+      if (h != "Fixed" && h != "Internal") n++
+    }
+    END { print n + 0 }')
+  [[ "$other" -eq 0 ]]
+}
+
 # -----------------------------------------------------------------------------
 # C-RN-1 — every [PUBLISHED] version since adoption has notes
 # -----------------------------------------------------------------------------
@@ -126,14 +156,16 @@ else
     has_notes "$V" && OLDEST_LINE=$N
   done <<< "$HEADINGS"
 
-  MISSING=(); PENDING=""
+  MISSING=(); QUIET=(); PENDING=""
   N=0
   while IFS=$'\t' read -r V PUB; do
     N=$((N+1))
     [[ "$N" -gt "$OLDEST_LINE" ]] && break
     has_notes "$V" && continue
+    if [[ "$PUB" == 1 ]] && is_quiet_patch "$V"; then QUIET+=("$V"); continue; fi
     if [[ "$PUB" == 1 ]]; then MISSING+=("      $V"); else PENDING="$V"; fi
   done <<< "$HEADINGS"
+  [[ ${#QUIET[@]} -gt 0 ]] && echo "${C_INFO}   info${C_RESET}  quiet patch(es) without notes (only Fixed / Internal): ${QUIET[*]}"
 
   if [[ "$OLDEST_LINE" -eq 0 ]]; then
     record_fail "C-RN-1" "no notes file matches a CHANGELOG version heading"
@@ -147,7 +179,9 @@ $(printf '%s\n' "${MISSING[@]}")"
   # The WIP section (topmost, unpublished) without notes: pending, not a failure.
   WIP=$(printf '%s\n' "$HEADINGS" | head -1)
   WIP_V="${WIP%%$'\t'*}"; WIP_PUB="${WIP##*$'\t'}"
-  if [[ "$WIP_PUB" == 0 ]] && ! has_notes "$WIP_V"; then
+  if [[ "$WIP_PUB" == 0 ]] && ! has_notes "$WIP_V" && is_quiet_patch "$WIP_V"; then
+    echo "${C_INFO}   info${C_RESET}  WIP $WIP_V is a quiet patch so far (only Fixed / Internal) — notes optional"
+  elif [[ "$WIP_PUB" == 0 ]] && ! has_notes "$WIP_V"; then
     echo "${C_INFO}   info${C_RESET}  WIP $WIP_V has no notes yet — /publish drafts them (Step 1)"
   fi
 fi
@@ -182,7 +216,7 @@ slugify() {
   }'
 }
 
-CANON_ORDER=("Contents" "Requirements" "Upgrade checklist" "Breaking changes" "Behaviour changes" "New features" "New API" "Visible changes without a migration" "Fixes" "Internal")
+CANON_ORDER=("Contents" "Requirements" "Upgrade checklist" "Breaking changes" "Behaviour changes" "New features" "New API" "Visible changes without a migration" "Fixes" "Documentation" "Internal")
 
 canon_index() {
   local h="$1" i
@@ -296,11 +330,23 @@ fi
 if [[ ! -f "$PKG_JSON" ]]; then
   record_skip "C-RN-8" "no package.json at the target"
 elif ! grep -qE '"files"[[:space:]]*:' "$PKG_JSON"; then
-  record_pass "C-RN-8  no 'files' field — everything ships, release-notes included"
-elif sed -n '/"files"[[:space:]]*:/,/\]/p' "$PKG_JSON" | grep -qE '"\.?/?release-notes/?(\*\*?)?"'; then
-  record_pass "C-RN-8  package.json files includes release-notes"
+  record_fail "C-RN-8" "no 'files' field — every release's notes would ship; list \"release-notes/<version>.md\" (D-RN-2)"
 else
-  record_fail "C-RN-8" "package.json files doesn't list \"release-notes\" — the upgrade guide won't ship (N/A if D-RN-2 = B)"
+  PKG_VERSION=$(sed -nE 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$PKG_JSON" | head -n 1)
+  FILES_BLOCK=$(sed -n '/"files"[[:space:]]*:/,/\]/p' "$PKG_JSON")
+  NOTES_ENTRIES=$(printf '%s\n' "$FILES_BLOCK" | grep -oE '"\.?/?release-notes[^"]*"' | tr -d '"' | sed 's|^\./||')
+  EXPECTED="release-notes/$PKG_VERSION.md"
+  if [[ -z "$NOTES_ENTRIES" ]]; then
+    if [[ -f "$NOTES_DIR/$PKG_VERSION.md" ]]; then
+      record_fail "C-RN-8" "package.json files doesn't list \"$EXPECTED\" — the upgrade guide won't ship (N/A if D-RN-2 = B)"
+    else
+      record_pass "C-RN-8  no notes for $PKG_VERSION (none listed in files)"
+    fi
+  elif [[ "$NOTES_ENTRIES" == "$EXPECTED" ]]; then
+    record_pass "C-RN-8  package.json files ships exactly $EXPECTED"
+  else
+    record_fail "C-RN-8" "package.json files lists $(printf '%s' "$NOTES_ENTRIES" | paste -sd ' ' -) — ship exactly \"$EXPECTED\" (the current version's notes only, D-RN-2)"
+  fi
 fi
 
 # -----------------------------------------------------------------------------

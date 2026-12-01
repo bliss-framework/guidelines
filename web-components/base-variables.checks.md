@@ -483,6 +483,36 @@ tooltips" for the canonical scale and defaults.
 
 ---
 
+## C-BV-15 — Overlay z-index comes from the `--base-z-*` tiers
+
+**Tier:** `[auto]`
+
+**What:** Every overlay stacking value — a `--<prefix>-*z-index*` variable
+declared in `variables.css`, or a `z-index:` in a feature file — resolves
+through a `--base-z-*` tier (`var(--base-z-dropdown, 7500)`,
+`calc(var(--base-z-tooltip, 9000) + 1)`) or through another of the
+component's own z-index variables. A bare number of 100 or more
+(`9999`, `10002`, `100000`) is a fail. Small local values (`1`, `2`,
+`11`, `auto`) for stacking inside the component's own box are fine.
+Dialogs and phone full-screen sheets use `--base-z-modal`.
+See [base-variables.md](./base-variables.md) → "Layout — stacking tiers".
+
+**How to verify:**
+```bash
+# bare numbers >= 100 in z-index variables or z-index properties
+grep -nE "(z-index[a-z-]*|z-index)\s*:\s*[0-9]{3,}\s*[;!]" src/css/*.css
+```
+
+**Pass:** no matches.
+
+**Failure mode:** a date picker inside a multiselect's phone sheet opens
+underneath the sheet (or a sheet covers the page's toasts) because each
+component picked its own number.
+
+**Cross-references:** core `Z_INDEX` (SPEC §12.18).
+
+---
+
 ## Summary checklist
 
 Paste into PR description, tick every box:
@@ -502,8 +532,9 @@ Paste into PR description, tick every box:
 [ ] C-BV-12 [semi]   CHANGELOG entry
 [ ] C-BV-13 [semi]   input controls consume --base-input-size-*-height
 [ ] C-BV-14 [semi]   tooltip geometry consumes canonical --base-tooltip-* scale
+[ ] C-BV-15 [auto]   overlay z-index comes from the --base-z-* tiers
 
-Tier totals: 6 auto, 5 semi, 3 manual
+Tier totals: 7 auto, 5 semi, 3 manual
 ```
 
 If any box is unchecked, the work is not done.

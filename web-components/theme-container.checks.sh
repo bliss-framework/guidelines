@@ -215,23 +215,45 @@ mapfile -t CONTAINER_BLOCKS < <(
     awk -F: '{print $1":"$2}'
 )
 
+# Documented exception: a `display: contents` whose own rule (selector line
+# through the closing `}`) carries the comment marker
+#   /* zero-footprint host: <reason> */
+# is accepted (e.g. a fixed-edge indicator element that must take no flow
+# space). An undocumented `display: contents` still fails.
+
+TC7_MARKER="zero-footprint host:"
 FOUND_DISPLAY=0
 FOUND_CONTENTS=0
+FOUND_DOCUMENTED_CONTENTS=0
 for entry in "${CONTAINER_BLOCKS[@]}"; do
   file="${entry%:*}"
   lineno="${entry##*:}"
   [[ -z "$lineno" ]] && continue
   block=$(awk -v start="$lineno" -v end=$((lineno+30)) 'NR>=start && NR<=end' "$file" 2>/dev/null)
-  if echo "$block" | grep -qE "^\s*display\s*:\s*contents"; then
-    FOUND_CONTENTS=1
-  fi
+  while IFS= read -r rel; do
+    [[ -z "$rel" ]] && continue
+    cline=$((lineno + rel - 1))
+    # The rule holding that declaration: last `{` at/before it → first `}` at/after it
+    rule=$(awk -v l="$cline" '
+      NR<=l && /\{/ { s=NR }
+      { line[NR]=$0 }
+      NR>=l && /\}/ && !e { e=NR }
+      END { if (!s) s=l; if (!e) e=NR; for (i=s;i<=e;i++) print line[i] }' "$file" 2>/dev/null)
+    if grep -qF "$TC7_MARKER" <<< "$rule"; then
+      FOUND_DOCUMENTED_CONTENTS=1
+    else
+      FOUND_CONTENTS=1
+    fi
+  done < <(echo "$block" | grep -nE "^\s*display\s*:\s*contents" | cut -d: -f1)
   if echo "$block" | grep -qE "^\s*display\s*:\s*(block|inline-block|flex|inline-flex|grid)"; then
     FOUND_DISPLAY=1
   fi
 done
 
 if [[ "$FOUND_CONTENTS" -eq 1 ]]; then
-  record_fail "C-TC-7" "display: contents declared on container (forbidden — breaks host as layout box)"
+  record_fail "C-TC-7" "display: contents declared on container (forbidden — breaks host as layout box; a deliberate zero-footprint host needs a '/* $TC7_MARKER <reason> */' comment inside that rule)"
+elif [[ "$FOUND_DOCUMENTED_CONTENTS" -eq 1 ]]; then
+  record_pass "C-TC-7  container display ok — display: contents carries the '$TC7_MARKER' marker (documented exception)"
 elif [[ "$FOUND_DISPLAY" -eq 1 ]]; then
   record_pass "C-TC-7  container has valid display declaration"
 else

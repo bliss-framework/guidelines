@@ -248,7 +248,8 @@ grep -rEn "^export\s+(interface|type)\s+\w+(Interface|Type|Data|Info|Object|Mode
 grep -rEn "^export\s+interface\s+I[A-Z]" packages/<component>/src/
 ```
 
-**Pass:** Every export uses one of: `Config`, `Options` (migration only),
+**Pass:** Every export uses one of: `Config`, `Options` (per-call
+settings, or a legacy configuration alias during migration), `Result`,
 `EventDetail`, `Context`, `Spec`, `Request`, `Response`, or none. No
 `Interface` / `Type` / `Data` / `Info` / `Object` / `Model` suffix. No
 `I*` prefix.

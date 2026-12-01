@@ -1,6 +1,6 @@
 # Light / Dark Color Scheme — Web Component Guideline
 
-How a KeenMate web component reacts to light / dark: who detects the theme, the one CSS block every
+How a Keenmate web component reacts to light / dark: who detects the theme, the one CSS block every
 component carries, and the rules that keep every component on a page showing the same scheme.
 
 Detection is **not** a per-component job any more. `@keenmate/web-components-core` detects the theme
@@ -117,7 +117,8 @@ A floating layer shows the host's scheme only if it inherits it:
 - **Only if it must leave the shadow root** (a top-layer escape): position it with core `anchor()` /
   `createPopover()` and `inheritThemeFrom: <host>`, which copies `data-theme`, `data-bs-theme`,
   `data-context-theme` and `data-motion` onto the panel, and give the panel's own CSS the same four
-  rules on its root class. A `document.body` panel with `<head>` styles and no copy follows the
+  rules on its root class. (`data-theme` / `data-bs-theme` are taken only from the host and inside
+  it, never from a section above a host core already resolved — core rc22.) A `document.body` panel with `<head>` styles and no copy follows the
   **page**, not the component (grid's date editor did, until 2026-11-10).
 
 C-CS-10 checks tooltips; the same applies to every floating layer.
@@ -162,8 +163,11 @@ C-CS-10 checks tooltips; the same applies to every floating layer.
 
 ## Testing strategy
 
-Per component (fixture page under `test/`, e2e spec), with the contrast helper from
-`web-grid/e2e/dark-mode.spec.ts` (handles `color(srgb …)` and composites translucent backgrounds):
+Per component (fixture page under `test/`, e2e spec), with the shared contrast helpers
+(`@keenmate/web-components-devkit/playwright`, [testing.md](./testing.md)): they convert `oklch()` /
+`color-mix()` / `color(srgb …)` to sRGB and composite translucent backgrounds.
+In a monorepo the fixture may live once at the monorepo root (the nearest ancestor whose
+`package.json` has `workspaces`) instead of in each package — C-CS-5 looks in both:
 
 | Case | Expect |
 |---|---|

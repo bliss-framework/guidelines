@@ -231,8 +231,8 @@ Canonical text (substitute `{{ALLOWED_UNTRACKED_LIST}}` and
   - Show the user the proposed draft as plain markdown in your reply. Ask whether to (a) insert as-is, (b) edit, or (c) abort so they can write it themselves.
   - Only proceed past step 1 once the user approves the draft (or supplies their own). On approval, insert the section directly above the current top `## What's New in vX.Y.Z` heading in `{{ROOT_README_PATH}}`, then continue.
   - Do not silently insert the draft without confirmation — release highlights are a writing call and the user owns the voice.
-- Confirm `{{RELEASE_NOTES_DIR}}/NEW_VERSION.md` exists. Every npm publish ships one — rc and final alike. If it's missing, draft it and present it to the user for approval before continuing, exactly as for What's New:
-  - **Follow the canonical template** in the BlissFramework component guidelines (`web-components/release-notes.md` → "The template"); `release-notes.checks.sh` (C-RN-1 … C-RN-9) enforces the shape. Header (title, `**Released:**` status line, baseline paragraph, absolute CHANGELOG link) → Contents → Requirements → Upgrade checklist (`- [ ]` items grouped by audience, each linking its details) → Breaking changes → Behaviour changes → New features → New API → Visible changes without a migration → Fixes → Internal; drop empty optional sections.
+- Confirm `{{RELEASE_NOTES_DIR}}/NEW_VERSION.md` exists. Every rc, minor and major ships one, and so does a patch whose WIP CHANGELOG section has an `Added`, `Changed`, `Removed` or `Security` entry; a patch with only `Fixed` / `Internal` entries may skip it (`web-components/release-notes.md` → "Which versions get notes") — ask the user whether to write one. If it's missing and required, draft it and present it to the user for approval before continuing, exactly as for What's New:
+  - **Follow the canonical template** in the BlissFramework component guidelines (`web-components/release-notes.md` → "The template"); `release-notes.checks.sh` (C-RN-1 … C-RN-9) enforces the shape. Header (title, `**Released:**` status line, baseline paragraph, absolute CHANGELOG link) → Contents → Requirements → Upgrade checklist (`- [ ]` items grouped by audience, each linking its details) → Breaking changes → Behaviour changes → New features → New API → Visible changes without a migration → Fixes → Documentation → Internal; drop empty optional sections.
   - **Baseline:** the last version on npm (`npm view {{PKG_NAME}} versions`) — except for `release` (a final after rcs), whose notes are a **consolidated guide from the previous final**, written fresh, linking the rc notes. Fold in any version that never reached npm and say so.
   - Draft from the CHANGELOG sections between the baseline and `NEW_VERSION`: every Removed / breaking Changed entry gets a Breaking-changes `###` **and** an Upgrade-checklist item.
   - Show the draft, ask (a) insert as-is, (b) edit, or (c) abort; write the file only on approval.
@@ -255,6 +255,8 @@ Canonical text:
 If `NEW_VERSION` ≠ `CURRENT_VERSION`, edit `{{PKG_JSON_PATH}}` and change `"version": "CURRENT_VERSION"` to `"version": "NEW_VERSION"`.
 
 For `rc` arg this is normally a no-op — version was bumped earlier in the development cycle.
+
+In the same `files` array, the release-notes entry is `"release-notes/NEW_VERSION.md"` — only the notes of the version being published ship (C-RN-8). Replace the previous version's entry (or a whole-folder `"release-notes"`); drop the entry when this version has no notes file.
 ```
 
 If the repo has an auto-synced `version.ts` (or similar) that's
@@ -310,7 +312,7 @@ Read both the finalized CHANGELOG section and the matching `What's New in vNEW_V
 
 If you find a significant CHANGELOG entry that isn't reflected in What's New, add a bullet for it. If the section ends up with more than ~8 bullets after this pass, condense — What's New should be scannable, not exhaustive.
 
-Then validate `{{RELEASE_NOTES_DIR}}/NEW_VERSION.md` against the same CHANGELOG sections (C-RN-12): every breaking change has an Upgrade-checklist item, the Requirements table matches the `@keenmate/*` dependencies in `{{PKG_JSON_RELATIVE}}` (C-RN-10), and `release-notes.checks.sh` passes. Fix the notes, or ask the user, before continuing.
+Then validate `{{RELEASE_NOTES_DIR}}/NEW_VERSION.md`, when there is one, against the same CHANGELOG sections (C-RN-12): every breaking change has an Upgrade-checklist item, the Requirements table matches the `@keenmate/*` dependencies in `{{PKG_JSON_RELATIVE}}` (C-RN-10), and `release-notes.checks.sh` passes. Fix the notes, or ask the user, before continuing.
 ```
 
 ### Section 10 — Step 6: Validate CHANGELOG entries match recent work
@@ -367,8 +369,8 @@ Per-repo because the file list varies. MUST:
   `component-variables.manifest.json`. A manifest that doesn't ship is
   invisible to npm consumers and to the webcomponents.org catalog
   (C-CEM-8). N/A for Svelte / light-DOM components.
-- `{{PACK_FILES}}` MUST include `release-notes/` (C-RN-8) unless the
-  repo picked D-RN-2 = B.
+- `{{PACK_FILES}}` MUST include `release-notes/NEW_VERSION.md` — and no
+  other notes file (C-RN-8) — unless the repo picked D-RN-2 = B.
 
 ### Section 14 — Step 10: Commit
 

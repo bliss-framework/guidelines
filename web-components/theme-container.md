@@ -119,7 +119,7 @@ tree.
 /* variables.css */
 :host {
   --ms-rem: 10px;
-  --ms-bg:           var(--base-main-bg,     light-dark(#ffffff, #1a1a1a));
+  --ms-main-bg:      var(--base-main-bg,     light-dark(#ffffff, #1a1a1a));
   --ms-text-color-1: var(--base-text-color-1, light-dark(#242424, #f5f5f5));
   --ms-accent-color: var(--base-accent-color, #0078d4);
   /* ...rest of the --ms-* taxonomy... */
@@ -211,6 +211,23 @@ Custom elements and Svelte `<div>`s both default to inline-block /
 inline behavior in unfortunate ways. Pin to `block` (or `inline-block`
 if the component is genuinely inline) so width/height behave
 predictably and the default background actually paints a surface.
+
+**`display: contents` is forbidden** — the host stops being a layout box.
+**The one documented exception — a zero-footprint host:** an element whose
+whole visible UI floats (`position: fixed` chip / drawer, e.g. a fixed-edge
+drop indicator) and that must take no flow space at all. Declare it with the
+comment marker `/* zero-footprint host: <reason> */` **inside the same rule**
+as the `display: contents`:
+
+```css
+:host {
+  /* zero-footprint host: fixed-edge mode — the chip + drawer float via
+     position: fixed; the host must take no flow space. */
+  display: contents;
+}
+```
+
+C-TC-7 accepts a marked `display: contents`; an unmarked one still fails.
 
 ### `position: relative` — offsetParent anchor
 
@@ -318,7 +335,7 @@ instance regardless of theme — let `color-scheme` inherit. Use
 
 ```css
 :host {
-  --ms-bg: var(--base-main-bg, light-dark(#ffffff, #1a1a1a));
+  --ms-main-bg: var(--base-main-bg, light-dark(#ffffff, #1a1a1a));
 }
 ```
 
@@ -584,7 +601,8 @@ components, optional for inline atoms with no layout footprint).
 
 6. **Container without `display: block`.** Custom elements collapse to
    inline by default; Svelte `<div>` is block but if you `display: contents`
-   the container disappears as a layout box.
+   the container disappears as a layout box. (Sole exception: a rule marked
+   `/* zero-footprint host: … */` — see `display: block` above.)
 
 7. **Container without `position: relative`.** Tooltips and dropdowns
    inside the component anchor to `<body>` instead.

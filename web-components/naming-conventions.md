@@ -30,15 +30,15 @@ alongside.
 > the key (`isCounterShown` → `show-counter`). A single
 > `ATTRIBUTE_TABLE` constant drives `observedAttributes`, parsing, and
 > `attributeChangedCallback`. Consumer-supplied functions split on one
-> question — **does the component use the return value?** If it's ignored,
-> the function is an *event*: dispatch a bare `CustomEvent` and name its
-> twin `on*` (or an `on*` Svelte prop). `on*` is **reserved for event
-> twins** — a notification-only function in a plain options bag with no
-> event behind it is a plain `*Callback`.
+> question — **does the component use the return value, or rely on the
+> function doing part of its job?** If neither, the function is an
+> *event*: name it `on*` (an element also dispatches a bare `CustomEvent`
+> twin; a Svelte component uses an `on*` prop; a helper's options bag just
+> has the `on*` field).
 > If the return is used, it's a *callback*: `before*Callback` for
 > interceptors, `get*Callback` paired with `*Member` for data extractors,
-> plain `*Callback` for behavior providers. On a component the
-> `Callback` suffix is reserved for return-consuming functions. Internal: `handle*` for
+> plain `*Callback` for behavior providers and for a job handed to the
+> caller (`dismissCallback`, `afterExitCallback`). Internal: `handle*` for
 > methods, `*Handler` for stored references. CSS uses BEM with the
 > component prefix on every class. `CustomEvent` names are bare, short,
 > present tense, never a native event name that crosses shadow DOM, and
@@ -47,7 +47,10 @@ alongside.
 > share one `ActionItem` model and one `'action'` event. `controller`
 > names only the public facade handed to consumers. Public verbs follow
 > one glossary (open/close vs show/hide, select vs check, remove vs
-> delete, …) — see "Verb glossary".**
+> delete, …) — see "Verb glossary". Internal names use the same registry:
+> `dispatch` fires events (`notify` is a visible message), `reconcile`,
+> `compute`, `start` / `complete`, `handle`; `get` looks up by key, `find`
+> only walks; no bare positional booleans (D-NC-30).**
 
 ---
 
@@ -63,7 +66,7 @@ alongside.
 | Custom-element tag names | kebab-case with mandatory hyphen | `<web-multiselect>`, `<my-grid>` |
 | HTML attributes | kebab-case | `show-checkboxes`, `data-options` |
 | CSS classes (BEM with component prefix) | kebab-case | `.ms__option--focused` |
-| CSS custom properties | kebab-case with `--` prefix | `--ms-bg`, `--base-text-color` |
+| CSS custom properties | kebab-case with `--` prefix; component variables are `--<prefix>-<part>-<property>` (see [base-variables.md](./base-variables.md) → "Naming convention for component-local variables") | `--ms-option-bg-hover`, `--base-text-color-1` |
 | Enum / union string values (anything that can appear in an attribute) | kebab-case | `'select-all'`, `'read-only'`, `'datetime-local'`, `'none'` |
 | Code constants, env vars | SCREAMING_SNAKE_CASE | `MAX_LOGIN_ATTEMPTS`, `LOGGING_CATEGORIES` |
 
@@ -231,6 +234,12 @@ variant or a data hint/state stays a bare adjective.
 - **Motion is CSS, never an attribute** (2026-10-28): no `enable-transition(s)` /
   `enable-animation`; durations chain to `--base-duration-*`, and
   `prefers-reduced-motion` sets them to `0s`.
+  - Reconfirmed 2026-11-15 (core SPEC §12.16): core's `motion` is the ONE "animate or not"
+    switch. No per-feature properties (`isRowAnimationEnabled`, `isContextMenuAnimationEnabled`)
+    and no animations object. One animation is tuned / switched off by its CSS duration token
+    `--<prefix>-<what>-animation-duration` (`0s` = off), whose default points at a speed token
+    (`var(--<prefix>-transition-normal)`), never a literal time — so `motion` and reduced motion
+    still win (C-NC-15).
 
 ### Boolean attribute semantics
 
@@ -283,53 +292,61 @@ framework — it's a single semantic question:
 
 > **Does the component use the function's return value?**
 >
-> - **No — the return is ignored (fire-and-forget).** The function is an
->   **event**: the component announces that something happened and walks
->   away. Name it `on*`.
-> - **Yes — the component consumes what the function returns.** The
->   function is a **callback**: the component asks a question and uses the
->   answer to drive its own state or behavior. Name it from the
->   `*Callback` family.
+> - **No — the return is ignored and nothing waits on it.** The function
+>   is an **event**: the component dispatches that something happened and
+>   walks away. Name it `on*`.
+> - **Yes — the component consumes what the function returns, or relies on
+>   it doing part of the component's job.** The function is a
+>   **callback**: the component asks a question and uses the answer, or
+>   hands over a step it won't do itself. Name it from the `*Callback`
+>   family.
 
-The `Callback` suffix means *"I call you back for an answer and use it."*
-A function whose return value is discarded is an **event**, never a
-`*Callback` — no matter where it lives. A web-component config field that
-just notifies (`onSelect`) is an event wearing a config-field surface,
-not a callback; this is the distinction the older "config notifications
-end in `*Callback`" rule erased.
+The `Callback` suffix means *"I call you back and depend on what you do —
+the answer you return, or the step I handed you."* A function whose
+return value is discarded and that nothing waits on is an **event**,
+never a `*Callback` — no matter where it lives, and whether or not a DOM
+event exists. A web-component config field that just reports
+(`onSelect`) is an event wearing a config-field surface, not a callback.
 
-**`on*` is reserved for event twins** (D-NC-26, 2026-10-27). `on<Name>`
-exists only as the twin of an event the component actually emits
-(`onRowChange` ⇔ `'row-change'`), or as a Svelte component's event prop
-(the Svelte form of the same event). A function in a plain **options
-bag** that has no event behind it — core helper options such as
-`/positioning`'s — never takes `on*`:
+**The same test in an options bag** (D-NC-26, revised 2026-11-28). A
+core helper's options (or a component's own options object, e.g. a grid
+column's `editorOptions`) follow it exactly:
 
-- its return value is used → `before*Callback`
-  (`onBeforeCompute` → `beforeComputeCallback`,
-  `onBeforeShow` → `beforeShowCallback`);
-- it only notifies → plain `*Callback` named after what happened
-  (`onPlaced` → `placedCallback`, `onDrift` → `driftCallback`).
+- its return value is used → `before*Callback` / `get*Callback` / plain
+  `*Callback` (`beforeComputeCallback`, `boundaryCallback`);
+- it does part of the helper's job, which the helper relies on → plain
+  `*Callback` named after the job (`startModalSession({ dismissCallback })`
+  — close the panel and call `end()`; `animateOut({ afterExitCallback })`
+  — remove / collapse the elements after the exit animation;
+  `backCallback`, `saveStateCallback`);
+- it is only dispatched → `on*` named after what happened
+  (`onPlaced`, `onPositionDrift`, `onSelectionChange`,
+  `onDropActiveChange`, `onDragMove` / `onDrop` / `onDragCancel`,
+  `onLoadingChange` / `onError`, `onActivate`, `onFocusItem`,
+  `onCustomStylesApplied`, a grid column's `editorOptions.onSelect`).
 
-This is the **one** place a notification wears the `Callback` suffix: an
-options-bag hook with no event surface. Anything a component emits as
-an event stays `on*` + `CustomEvent`.
+Say *event* / *dispatch* for these, never *notify* / *notification* — that
+word means a message the user sees (D-NC-30). Positional parameters
+(`claimBackEntry(onBack)`) are not option names.
 
 | Shape | Suffix / pattern | Return used? | Where it lives | Examples |
 |-------|------------------|--------------|----------------|----------|
-| Event / notification | `on*` (field) and/or bare `CustomEvent` (DOM) | **No** — fire-and-forget | Svelte prop, JS config field, custom-element DOM | `onSelect`, `onChange`, `onClick`; `'select'` / `'change'` `CustomEvent`s |
+| Event | `on*` (field) and/or bare `CustomEvent` (DOM) | **No** — fire-and-forget, nothing waits on it | Svelte prop, JS config field, custom-element DOM | `onSelect`, `onChange`, `onClick`; `'select'` / `'change'` `CustomEvent`s |
 | Interceptor | `before*Callback` | **Yes** — `false` cancels, nothing continues, a replacement continues with that; may be async | Config / Svelte prop | `beforeDropCallback`, `beforeCheckboxToggleCallback`, `beforeActionCallback` |
 | Data extractor | `get*Callback` (+ `*Member`) | **Yes** — the value | Config / Svelte prop | `getDisplayValueCallback`, `getIsExpandedCallback` |
 | Behavior provider | plain `*Callback` | **Yes** — the behavior result (a content provider may write it into the element it's given) | Config / Svelte prop | `sortCallback`, `renderOptionContentCallback`, `renderNodeCallback` (fills `ctx.containerElement`), `customStylesCallback` |
+| Job handed to the caller | plain `*Callback` named after the job | Return ignored, but the component **relies on the work** (it won't do it itself / skips its default) | Options bag, config | `dismissCallback`, `afterExitCallback`, `backCallback`, `saveStateCallback` |
 | Internal DOM event handler | `handle*` | n/a (internal method) | Private method on Logic class | `handleKeydown(e)`, `handleClickOutside(e)` |
 | Stored reference (consumer fn OR DOM listener) | `*Handler` | n/a (held for later) | Field on Logic class | `onSelectHandler`, `documentKeydownHandler` |
 
 ### The choice falls out of one question, then a refinement
 
-**Q1 — does the component use the return value?**
+**Q1 — does the component use the return value, or rely on the function doing part of its job?**
 
 - **No** → it's an **event**. Name it `on*`; pick the surface in Q2.
-- **Yes** → it's a **callback**. Pick the kind by *what* it returns:
+- **It relies on the work** → plain `*Callback` named after the job (`dismissCallback`,
+  `afterExitCallback`).
+- **Yes, the return** → it's a **callback**. Pick the kind by *what* it returns:
   - "Let me cancel/modify before X happens" (returns `false` / modified
     args) → `before*Callback`
   - "Tell me the value of Y for this item" (returns the value) →
@@ -346,9 +363,9 @@ the function is a behavior provider (plain `render*Callback`) even when
 it's typed `=> void`. It's an event only
 if the component ignores what it wrote.
 
-The three `*Callback` shapes are the **only** place the `Callback` suffix
-appears on a component, regardless of host framework (plus the
-options-bag notification exception above).
+The `*Callback` shapes above (three return shapes + the handed-over job)
+are the **only** place the `Callback` suffix appears, regardless of host
+framework or surface.
 
 **One argument, always `ctx`.** Every callback and every event handler
 receives a single context object — never positional arguments
@@ -394,7 +411,8 @@ per-cell formatter can't.
 The event's *field* name is `on*` wherever it appears. The surface only
 decides which fields exist and whether a `CustomEvent` also fires:
 
-- Svelte component prop → `on*` prop (e.g. `onSelect`).
+- Svelte component prop → `on*` prop (e.g. `onSelect`). See "Svelte:
+  native events vs component events" below.
 - Plain JS config object → `on*` field (e.g. `onSelect`).
 - Custom-element DOM API → dispatch a bare `CustomEvent` (`'select'`)
   that consumers subscribe to with `addEventListener('select', …)`.
@@ -403,6 +421,38 @@ A web-component typically exposes both an `on*` config field **and** the
 bare `CustomEvent` (see "Parallel APIs" below). The host framework
 changes *where the field lives and whether a `CustomEvent` also fires* —
 it never turns an event into a callback.
+
+### Svelte: native events vs component events (D-NC-29)
+
+A web component never names native events — the browser fires `click`,
+`input`, `keydown` on the host by itself. A Svelte component renders
+plain DOM and has to **forward** them, so its props hold two kinds of
+`on*`, and the casing says which:
+
+| Kind | Casing | Receives | How it gets there | Examples |
+|------|--------|----------|-------------------|----------|
+| **Native DOM event**, forwarded untouched | lowercase, exactly the platform name | the browser's own `Event` | `...rest` spread onto the root element (typed by `svelte/elements`), or explicit forwarding where the root isn't the target | `onclick`, `oninput`, `onkeydown`, `onfocus`, `onblur`, `ondragenter` |
+| **Component event** — anything the component defines | `on` + PascalCase | one `ctx` object | declared in `Props` | `onChange`, `onOpenChange`, `onFileUpload`, `onAction` |
+
+Rules:
+
+1. Lowercase only for a name the **browser** dispatches, and only when the
+   handler receives that native `Event` unchanged. Never re-shape a native
+   handler (`onclick(ev, previousValue)` is wrong).
+2. Everything the component defines is camelCase — even when its name
+   sounds native. A component's value event is `onChange({ value })`; the
+   browser's `onchange` may still be forwarded next to it (the native
+   event can also travel in the ctx as `sourceEvent`).
+3. Never a lowercase name the browser doesn't dispatch
+   (`onopenchange`, `onfileupload`, `ontwocolorsnotreadable`) — that is a
+   component event and is camelCase.
+
+Why the line falls here (Svelte 5): event attributes on DOM elements
+are case-sensitive and must match the event name (`onclick` → `click`),
+so native names are lowercase by necessity. Component props have no
+such constraint; making every component-defined event camelCase means a
+consumer learns a handful of native exceptions instead of splitting the
+component's own API between two casings. Reference: svelte-fluentui 2.0.
 
 ### The `*Member` + `get*Callback` pair
 
@@ -428,6 +478,15 @@ stems still match: `isDisabledMember` ↔ `getIsDisabledCallback`,
 `lockedMember` next to `getIsDisabledCallback`. The *default* member
 value may still be the bare data-model field (`isDisabledMember`
 defaults to `'disabled'`, per the data-model exception).
+
+**A `*Member` with no `get*Callback` (D-NC-30)** is right in two cases —
+record it in `VALIDATION-NOTES.md` under C-NC-6:
+
+- **Structural members** the data source provides, like `idMember`,
+  `pathMember`, `parentPathMember`, `levelMember` and a server-provided
+  `hasChildrenMember`: they say where an item sits, not what it shows.
+- **Write-back members** the component reads **and writes** (a tree's
+  `orderMember`, updated on sort / move): a callback can't be written to.
 
 ### The "parallel APIs" pattern for web-components
 
@@ -620,6 +679,23 @@ Rules:
 Don't mix: `isCheckValid` is wrong. Don't shadow a field with a method
 of the same root (`isFoo` field **and** `isFoo()` method).
 
+A **modifier-key flag** is `is*Pressed` (`isCtrlPressed`,
+`isShiftPressed` — not `ctrl` / `shift`).
+
+### Parameters (D-NC-30)
+
+- **No bare positional boolean parameters.** `removeBranch(path, true)`
+  can't be read at the call site; take an options object with an
+  `is*` / `should*` key: `removeBranch(path, { shouldKeepParent })`
+  (type `*Options`).
+- **A parameter that does nothing is removed**, not wrapped in an
+  option (`removeNode(path, includeDescendants)` → `removeNode(path)`).
+- **Migrating inside an rc:** when a positional boolean becomes an
+  options object and a caller's old `true` / `false` would now be
+  misread in a way that **destroys data**, keep accepting the boolean
+  with a deprecation warning for the rc cycle. Otherwise rename
+  outright.
+
 **Data-model exception — follow HTML / DOM convention.** The prefix
 rule applies to **Config / Props** booleans (fields that control *the
 component*). It does **not** apply to **data-model** interfaces
@@ -648,21 +724,47 @@ Additional verbs for DOM / UI work:
 | Verb | Means | Example |
 |------|-------|---------|
 | `render` | Build markup for a region | `renderDropdown()`, `renderBadges()` |
-| `handle` | Internal DOM event handler method | `handleKeydown(e)` |
-| `dispatch` | Emit a `CustomEvent` to the host | `dispatchSelect()` |
+| `handle` | Internal event handler — DOM events, subscriptions, renderer callbacks (never `_on*`) | `handleKeydown(e)`, `_handleCheckboxToggle()`, `_handleStateChange()` |
+| `dispatch` | Fire an event to the consumer — a `CustomEvent` on the host or a consumer's `on*` callback / prop (never `notify*` / `emit*`) | `dispatchSelect()`, `_dispatchSelectionChange()` |
+| `announce` | A screen-reader announcement (core `announce()`) | `_announceDrop()` |
 | `attach` / `detach` | Wire up / tear down listeners or DOM | `attachEvents()`, `attachBadgeTooltips()` |
 | `mount` / `unmount` | Internal lifecycle entry / exit of a region or sub-part | `mount()`, `unmount()` |
 | `observe` | Subscribe to a Mutation/Resize/Intersection observer | `observeResize()` |
-| `compute` | Derive a value with no side effects | `computePosition()` |
+| `compute` | Derive and return a value with no side effects (never `calculate*` / `project*`) | `computePosition()`, `computeDropPositionFromEvent()` |
+| `process` | Run a batch or a command input | `processChanges()`, `_processDropGroups()` |
+| `start` / `complete` | The two ends of an operation or session (never `begin*` / `finish*` / `engage*`) | `_startRenderPass()` / `_completeRenderPass()`, `_startPointerDrag()`, core `startModalSession()` |
 | `position` / `anchor` | Place a floating panel | `positionDropdown()`, `anchorFloatingPanel()` |
 | `open` / `close` | A surface you work in (see glossary) | `open()`, `close()` |
 | `show` / `hide` | Display-only region (see glossary) | `showMessage()`, `hideLoader()` |
 | `toggle` | Flip boolean state | `toggle()`, `toggleNodeExpanded(path)` |
 | `focus` / `blur` | Programmatic focus / move the cursor | `focusNext()`, `focusFirst()` |
-| `commit` | Write a staged value into the real value (see glossary) | `commit()` |
-| `reconcile` | Sync derived state to source | `reconcileSelectedOptions()` |
+| `commit` | Write a staged value into the real value; make a pending (animated) change final (see glossary) | `commit()`, `_commitPendingCollapses()` |
+| `reconcile` | Bring derived state back in line with its source (never `sync*` / `mirror*`) | `reconcileSelectedOptions()`, `_reconcileCheckedFromSelection()` |
+| `get` / `find` | Lookups — see "Lookups" below | `getNodeByPath()`, core `findScrollContainer()` |
 | `register` / `define` | Custom-element registration | `customElements.define(...)` |
 | `destroy` | Final public teardown — the only teardown verb | `destroy()` |
+
+**Reserved or never (D-NC-30, 2026-11-24)** — these apply to internal
+(private) names too:
+
+- **`notify*`** is reserved for a **visible message to the user** (toast,
+  banner, inline message). Firing an event is `dispatch*`.
+- **`emit*`**, **`sync*`**, **`mirror*`**, **`calculate*`**,
+  **`project*`**, **`begin*`**, **`finish*`**, **`engage*`** and
+  **`_on*`** handlers are not used — `dispatch`, `reconcile`, `compute`,
+  `start` / `complete` and `handle` cover them. (Core's `BlissElement`
+  `emit()` is core's API: a component calls it but doesn't name its own
+  methods after it.)
+- **`apply`** is never a method name (see the glossary) — pick the
+  specific verb: `insert`, `update`, `highlight`, `process`, `set`, …
+
+**Lookups (D-NC-30).** `get<Noun>` / `get<Noun>By<Key>(key) → object |
+null` for a lookup by key or a derivation (`getNodeByPath`,
+`getRowById`, `_getRealNode`, `_getPathsWithDescendants`). `find*` only
+for **walking the DOM or a structure where the result may be absent**
+(core `findScrollContainer`, `findOverlayContainer`) — never for a keyed
+lookup. Don't rename a walk to `get*` to satisfy a rule: the verb has
+to say what the code does.
 
 When unsure, pick the verb that already exists elsewhere in the package
 or in a sibling component. **Restrain yourself.**
@@ -704,7 +806,10 @@ synonyms — pick by meaning.
 | `update` | **Patch** — apply a partial |
 | `replace` | Swap the **whole** thing |
 | `move` | Relocate a **data item** (row, node) |
-| `reorder` | Change order by **UI gesture** (columns; `isReorderable`) |
+| `duplicate` | Make a **copy inside the component**, directly, no clipboard (`duplicateNode()`, `duplicateNodes()`) |
+| `copy` / `cut` / `paste` | The **clipboard** only (`copyNodes()`, action id `copy`) — never an in-place copy |
+| `sort` | Order by a **rule** (sort callback, column sort); its event is `<domain>-sort` (`nodes-sort` / `onNodesSort`), never `reorder` |
+| `reorder` | Change order by **UI gesture** (drag-to-reorder, columns; `isReorderable`) — never the event of a sort |
 | `drag` / `drop` | The **gesture events only** (`node-drop`), never the data operation |
 
 **Operations**
@@ -744,8 +849,10 @@ Don't suffix functions with `Async` — the return type already says
   `maxFileCount`, `maxVisibleBadgeCount`, `maxRecentCount` — not
   `badgesMaxVisible`, `recentLimit`, `maxVisibleFiles`.
 - A plain quantity is `<singular>Count` (`visibleMonthCount`).
-- `*Size` only for **bytes**, **pixels** and `pageSize`
-  (`maxFileSize`, `iconSize`).
+- `*Size` only for **bytes**, **pixels**, `pageSize` and a **batch
+  size** (`maxFileSize`, `iconSize`). A batch size is the number of items
+  processed per step (`initialBatchSize`, `indexerBatchSize`), not a
+  limit, so it isn't `max*Count` (D-NC-30).
 - Virtual scrolling is one family, `virtualScroll*`:
   `isVirtualScrollEnabled`, `virtualScrollItemHeight`,
   `virtualScrollOverscan` — not `optionHeight`, `virtualRowHeight`,
@@ -786,23 +893,56 @@ hideLoader(): void;
 
 ## Labels and i18n (D-NC-24)
 
-- **One `labels` property per component** — a *partial* object of
-  UI strings with `{name}` placeholders (`'{count} selected'`). It is
-  also accepted as a JSON attribute (`labels='{"empty":"Nothing"}'`).
+- **One `labels` property per component** — a *partial*, FLAT object of
+  UI strings with `{ctx.<path>}` placeholders (`'Selected: {ctx.count}'`). It is
+  also accepted as a JSON attribute (`labels='{"messages.noData":"Nothing"}'`).
+- **Key format (2026-11-19): `<elementType>.<name>`**, flat (no nested groups). The element type says
+  where the text goes:
+
+  | elementType | the text is… |
+  |---|---|
+  | `buttons` | a button's visible caption |
+  | `tooltips` | a hover `title` / tooltip |
+  | `ariaLabels` | a screen-reader-only name (`aria-label`, `aria-roledescription`, a live-region text) |
+  | `placeholders` | an input placeholder |
+  | `headers` | a heading / dialog / panel / popover title |
+  | `labels` | a field label, a caption, a status text, any other visible text |
+  | `messages` | an empty state, progress, an info line (`messages.noData`, `messages.loading`) |
+  | `errors` | a validation / failure text |
+  | `menuItems` | a context / dropdown menu entry |
+  | `columnHeaders` | a table column header |
+
+  One text per surface: a button's caption, its tooltip and its screen-reader name are three keys sharing
+  `<name>` (`buttons.clear`, `tooltips.clear`, `ariaLabels.clear`) — never one string feeding both `aria-label`
+  and `title`. The same purpose in two places gets the type that fits each (`buttons.deleteRow`,
+  `menuItems.deleteRow`). `<name>` is camelCase.
+- **One text, one key, where the visible text can name the element (2026-11-19):** a button with visible text
+  has NO `aria-label` (its text is its name) and so no `ariaLabels.<name>` key; an input / region next to a
+  visible caption points at it with `aria-labelledby` instead of its own string. An `ariaLabels.*` key exists only
+  where nothing visible names the element (an icon-only button, a live-region announcement, a loader). The
+  spoken name can't drift from the visible text (WCAG 2.5.3 label in name).
+- **Twins fall back (core):** an `ariaLabels.x` / `tooltips.x` nobody set (still the built-in English) takes the
+  first customized sibling with the same `<name>` (`buttons` → `labels` → `headers` → `messages` (aria only) →
+  `menuItems` → the other of the two). So keep twins on the SAME `<name>`; set the aria / tooltip key only when it must differ.
+- **The full key** prefixes the component's own name: `web-multiselect.placeholders.search` — the same
+  `<scope>.<elementType>.<key>` shape as the apps' translation files.
 - **Built-in strings are English only.** No built-in language tables
   inside a component.
-- **Page-wide** strings come from core `/locale`:
-  `window.components.locale = { locale: 'cs-CZ', labels: { 'web-multiselect': { noData: 'Nic' } } }`.
-- **Per-key merge, most specific wins**: instance `labels` → page
-  `window.components.locale.labels['<tag>']` → built-in English.
+- **Page-wide** strings come from core `/locale`, ONE flat dictionary of full keys (the app's whole
+  translation JSON can be assigned; other keys are ignored):
+  `window.components.locale = { locale: 'cs-CZ', labels: { 'web-multiselect.messages.noData': 'Nic' } }`.
+- **Per-key merge, most specific wins**: instance `labels` (short key, or the full key) → page
+  `window.components.locale.labels['<component>.<key>']` → built-in English. The prefix is the component's
+  own name, not the element's tag (`createLabels(…, { tag: 'web-multiselect' })`), so a custom tag still
+  reads the app's `web-multiselect.*`.
 - **No per-string attributes** (`empty-text`, `no-data-text`,
   `placeholder-text`) and no `customStrings` / `*Text` config keys —
   every UI string is a `labels` key.
 - Months, weekdays, numbers and dates are formatted via `Intl`
   using the resolved `locale`, never hard-coded.
-- **Empty states (2026-10-28):** `noData` = nothing exists at all; `noResults` =
+- **Empty states (2026-10-28):** `messages.noData` = nothing exists at all; `messages.noResults` =
   data exists but a search/filter matched nothing. There is no `empty` key.
-- **Progress:** `searching` = a user-typed search in flight; `loading` = data loading.
+- **Progress:** `messages.searching` = a user-typed search in flight; `messages.loading` = data loading.
 - **`''` is a value:** `''` = deliberately empty (render nothing); missing/`undefined`
   = the default.
 - **Ellipsis** is the single `…` character in every default.
@@ -811,10 +951,34 @@ hideLoader(): void;
   `title`, `placeholder`) are text. Interpolated `{param}` values are data and are
   always escaped. Page-wide `window.components.security.shouldEscapeLabels` (core)
   escapes labels too.
-- **Formatting extension:** `window.components.locale.formatLabelCallback(ctx)`
-  (core) replaces the default `{name}` interpolation — ICU MessageFormat, i18next.
+- **Translation seam:** `window.components.locale.translateCallback({ component, key, template, params,
+  locale })` (core) — an app's own i18n (i18next, ICU, a DB): gets the FULL key and the raw params, returns the
+  text, or `null` / `undefined` = not mine (core uses the page dictionary / English + `{name}`). Never asked for
+  a key the instance set in its own `labels`. (Was `formatLabelCallback` — dropped 2026-11-19.) The element's own
+  `translateCallback` input (same shape) is asked first — a single component needs no page setup.
+- **Label values = the text spot's context (2026-11-22):** a dynamic text passes the context of its text spot
+  as `{ ctx }` — `labels.text('placeholders.search', { ctx })` — and templates read `{ctx.<path>}` (dotted paths:
+  `{ctx.remaining}`, `{ctx.item.text}`). The context is the SAME object the spot's `get*Callback(ctx)` receives:
+  one documented context type per text spot, never a per-key variable list. Labels come first: a template, then
+  the element's / page's `translateCallback` (gets `{ key, params: { ctx } }` for every key). A spot's own
+  `get*Callback` (where one exists) is the LAST RESORT and wins (a string; `null` / `undefined` → the label chain);
+  most predate the labels system. **No new text callback** unless a real need a label + `translateCallback` can't
+  cover comes up. The key's JSDoc names the context type.
+- **`ctx.count` (2026-11-22):** a context whose text depends on a quantity has `ctx.count` = the number the
+  text's noun agrees with (duplicating the descriptive field: `remaining`, `hiddenCount`, …; in "3 of 12" the
+  total). No countable noun → no `count`. The key's JSDoc says which number it is. Apps pluralize every key
+  with ONE generic bridge (`exists()` gets the same options — a key with only `_one` / `_other` forms doesn't
+  exist without `count`):
+  `translateCallback: ({ key, params }) => { const o = { ...params, count: params.ctx?.count }; return i18next.exists(key, o) ? i18next.t(key, o) : null; }`.
+- **Core formats, the app's library translates:** core's formatter does dotted paths, locale-formatted
+  numbers (at any depth) and escaping — no plural / select / ICU syntax, ever. English defaults avoid a
+  plural noun after a number (`Selected: {ctx.count}`, not `{count} items`); plurals come from the app's
+  i18n library through `translateCallback` (raw numbers in `params.ctx`).
+- **Implementation:** core `/locale` `createLabels()` — the one seam (C-CA-24); a page-wide
+  change re-renders through the `localeChanged()` hook.
 - **Lookups** are `get<Noun>By<Key>(key) → object | null` (`getNodeByPath`,
-  `getRowById`, `getFileById`, `getOptionByValue`); no `find*`.
+  `getRowById`, `getFileById`, `getOptionByValue`); `find*` only for a
+  walk whose result may be absent (see "Verbs" → Lookups, D-NC-30).
 
 ---
 
@@ -850,6 +1014,17 @@ attribute variants.
   "Action items" rule 11).
 - Class-name options are **`cssClass`**, never `className` (core
   `OpenMenuOptions` included).
+- **What opens the popup** of a component whose popup (dropdown,
+  calendar, list …) can open on focus is **`openTrigger`** (attribute
+  `open-trigger`) = `'focus' | 'typing' | 'manual'`, default `'focus'`:
+  `focus` opens on every focus (Tab, a `<label>` click), `typing` on the
+  first typed character, `manual` only on a deliberate act — the app's
+  `open()` / `toggle()` or ↓ / Alt+↓ (a keyboard user is never locked out;
+  no visual open affordance like a chevron is shown). ↓ / Alt+↓ open in
+  every mode. One name for
+  every popup kind — never `calendar-open-trigger` /
+  `dropdown-open-trigger` / an `open-on-focus` boolean. (Decided
+  2026-12-01.)
 - Shared UI rendered by `@keenmate/web-components-core` (menu, future
   tooltip …) uses the **`km-`** prefix for classes and variables
   (D-NC-17) — see
@@ -927,12 +1102,17 @@ often in surrounding code.
 | `onSelect`, `selectEvent`, `select-event` as a `CustomEvent` name | CustomEvent names follow HTML standard — bare, short | `'select'` |
 | `*Callback` for an internal handler | `Callback` implies "supplied by consumer" | `handle*` for internal methods; reserve `*Callback` for config-provided functions |
 | `on*` used for a function that **returns** something the component uses | `on*` implies fire-and-forget; readers skip the return value | Pick the right verb: `before*Callback` (interceptor), `get*Callback` (data), or plain `*Callback` (behavior) |
-| `*Callback` for a fire-and-forget notification on a component — Svelte prop *or* JS config field (`selectCallback`, `clickCallback`) | It's an **event**, not a callback | Emit a bare `CustomEvent` with its `on*` twin (`'select'` + `onSelect`). Only an options-bag hook with no event behind it is a notification `*Callback` (`placedCallback`) |
-| `on*` on an options-bag hook with no event behind it (`onBeforeCompute`, `onPlaced`, `onDrift`) | `on*` is reserved for event twins | `beforeComputeCallback` (return used), `placedCallback` / `driftCallback` (notification) |
+| `*Callback` for a fire-and-forget function nothing waits on — element input, Svelte prop *or* options bag (`selectCallback`, `clickCallback`, `placedCallback`) | It's an **event**, not a callback | `on*` (`onSelect`, `onClick`, `onPlaced`); an element also dispatches the bare `CustomEvent` twin |
+| `on*` for a hook the component relies on to do part of its job (`onDismiss` that must close the panel) | The caller *must* act — that's a callback | A plain `*Callback` named after the job (`dismissCallback`) |
 | `WebMultiSelect` and `MultiSelectElement` and `MultiSelect` used interchangeably | Vocabulary drift | Settle on the trio: `WebMultiSelect` (Logic) + `MultiSelectElement` (Element) + `<web-multiselect>` (tag) |
 | Bare `options` for both config and items | Vocabulary collision | `config` for settings, `options` (or `items`) for selectable list |
-| Inventing a new lifecycle verb (`setup`, `boot`, `start`, `wakeup`, `dispose`, `teardown`, `cleanup`) | Vocabulary sprawl | Use the registry: `connect`, `mount`, `attach`, `register`; public teardown is always `destroy()` |
+| Inventing a new **component** lifecycle verb (`setup`, `boot`, `start`, `wakeup`, `dispose`, `teardown`, `cleanup`) | Vocabulary sprawl | Use the registry: `connect`, `mount`, `attach`, `register`; public teardown is always `destroy()`. (`start*` / `complete*` for the two ends of an *operation* — a drag, a render pass, a modal session — are fine, D-NC-30.) |
 | `validate*` for read-only inspection | Wrong verb | `check*` |
+| `notify*` / `emit*` for firing an event (`_notifySelectionChanged`, `_emitTreeChanged`) | `notify` is a visible user message; `emit` is core's API | `dispatch*` (`_dispatchSelectionChange`) |
+| `sync*` / `mirror*` / `calculate*` / `project*` / `begin*` / `finish*` | Synonyms of registry verbs | `reconcile*`, `compute*`, `start*` / `complete*` |
+| `_on*` for an internal handler (`_onPointerDown`, past-tense `onNodeClicked` in renderer plumbing) | `on*` is reserved for event twins | `_handle*` (`_handlePointerDown`, `handleNodeClick`) |
+| `find*` for a lookup by key (`findRowById`) — or a walk renamed `get*` just to avoid `find` | `get` = keyed lookup; `find` = a walk that may come up empty | `getRowById`; keep `findScrollContainer` |
+| A bare positional boolean (`removeBranch(path, true)`) | Unreadable at the call site | `removeBranch(path, { shouldKeepParent: true })` |
 | `check*` that throws on bad input from outside the trust boundary | Wrong verb | `validate*` |
 | Magic strings inline in source (event names, attribute names, log categories) | DRY violation | Top-of-file constant table (`ATTRIBUTE_TABLE`, `LOGGING_CATEGORIES`) |
 | `IMultiSelect` interface with one implementation | Premature abstraction; Bliss anti-pattern | Drop the interface |

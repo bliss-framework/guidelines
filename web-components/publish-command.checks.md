@@ -36,10 +36,11 @@ test -f <component-repo>/.claude/commands/publish.md && echo ok || echo missing
 canonical steps (`npm view` pre-check, [PUBLISHED] tag append,
 README What's New trim, etc.). Steps get skipped, mistakes ship.
 
-**Fix:** Scaffold from [publish-command.md](./publish-command.md)
-using one of the existing component publish.md files as a template
-(web-multiselect for single-package, web-grid for monorepo,
-svelte-fluentui for monorepo with auto-sync hooks).
+**Fix:** Scaffold from [publish-command.md](./publish-command.md): the
+canonical sections are its text (C-PC-12). `kmwc new` (the devkit)
+generates a file that already follows it; for the per-repo sections of
+a monorepo, web-grid / web-dropzone show the shape, svelte-fluentui the
+auto-sync hooks.
 
 **Tag:** D-PC-1 (yet to be added).
 
@@ -375,6 +376,38 @@ there.
 
 ---
 
+## C-PC-12 — Every canonical section opens with the spec's text
+
+**Tier:** `[auto]`
+
+**What:** Each `[canonical]` section of the repo's publish.md starts
+with the canonical text of `publish-command.md` → "Unified sections —
+required text" (every fenced `markdown` block there is one section; its
+first line is the heading). The spec is the only source: no component's
+publish.md is the reference.
+
+- `{{VAR}}` inside a line matches the repo's value, whatever it is.
+- A line that is only a variable (`{{STAGE_FILES}}`, `{{CD_TO_PKG_DIR}}`)
+  matches zero or more lines.
+- Blank lines are ignored.
+- Text after the canonical lines is the repo's allowed extras (Section 1
+  bullets, a legacy-marker paragraph, a mirror step) and isn't checked.
+
+**How to verify:** the auto-script walks each block against the section
+under the same heading and reports the first line that differs, with
+the spec's line and the file's line side by side.
+
+**Pass:** every block matches.
+
+**Failure mode:** The spec changes (the release-notes wiring of
+2026-11-10) and the copies don't follow, or a repo edits a canonical
+sentence for itself ("Or `make publish`."). Each copy drifts a little,
+and nothing but C-PC-3 / C-PC-4 ever compared them.
+
+**Tag:** D-PC-1.
+
+---
+
 ## Summary checklist (paste into PR description)
 
 ```
@@ -390,4 +423,5 @@ there.
 [ ] C-PC-9  [auto]   What's New draft uses 5–8 bullet count target
 [ ] C-PC-10 [auto]   Step 10 stage-list mentions CHANGELOG + README + package.json
 [ ] C-PC-11 [auto]   Release notes: Step 1 drafts per release-notes.md, Step 5 validates, Step 10 stages
+[ ] C-PC-12 [auto]   Every canonical section opens with the spec's text (publish-command.md, not a component's copy)
 ```

@@ -272,6 +272,29 @@ consumers can override the elevation entirely (including to `none`).
 rather than hardcoding values or inventing a parallel `--<prefix>-tooltip-*`
 scale that doesn't chain through `--base-*`** — see check C-BV-14.
 
+### Layout — stacking tiers (z-index)
+
+One z-index scale for every overlay, so a picker opened inside another
+component's dialog or phone sheet lands above it (decided 2026-11-16).
+Core exports the same values as `Z_INDEX` for CSS written from JS.
+
+| Variable | Purpose | Typical fallback |
+|----------|---------|------------------|
+| `--base-z-modal-backdrop` | The dimmed layer under a dialog / sheet. | `6000` |
+| `--base-z-modal` | Dialogs, phone full-screen sheets, drawers — anything that takes over the screen. | `7000` |
+| `--base-z-dropdown` | A field's dropdown panel. | `7500` |
+| `--base-z-popover` | Other floating panels (filter panel, info card). | `7600` |
+| `--base-z-toast` | Notifications (visible over a dialog). | `8000` |
+| `--base-z-tooltip` | Hover / focus hints, the top. | `9000` |
+
+A phone full-screen sheet is the **modal** tier, not "above everything":
+whatever opens from inside it (dropdown, popover, toast, tooltip) is a
+higher tier and stacks above it with no special case. A component's own
+sub-layer is `calc(var(--base-z-<tier>, N) + 1)` — never a bare number
+like `9999` or `100000`. Small local values (`1`, `2`, `11`) for stacking
+inside the component's own box are fine. **Components declare their
+`--<prefix>-z-index-*` variables from these tiers** — see check C-BV-15.
+
 ---
 
 ## Fallback chains — the four chained variables
@@ -485,7 +508,7 @@ tooling) read this to know what knobs exist.
   `typography`, `radius`, `spacing`, plus component-specific ones).
 
 `$schema` is `https://schemas.keenmate.dev/component-variables/v1.schema.json`
-(source: the KeenMate/schemas repo). Editors validate and autocomplete the
+(source: the Keenmate/schemas repo). Editors validate and autocomplete the
 manifest against it. A new optional field goes into `v1` in place; a breaking
 change publishes `v2` and the manifests move to it.
 
@@ -626,6 +649,7 @@ If yes to all three, the steps are:
   the canonical set? Web-grid has `--wg-spacing-*` locally, but they're not
   cross-component. Likely yes — would help typographic / layout consistency
   across the suite.
-- Should `--base-z-index-*` exist? Currently each component owns its own
-  z-index scale, which is fine because z-index is layout-scope, not
-  theme-scope. Probably no.
+- ~~Should `--base-z-index-*` exist?~~ Resolved 2026-11-16: the
+  `--base-z-*` tiers (see "Layout — stacking tiers") are canonical;
+  components had drifted to 999 … 100000 and pickers opened inside
+  another component's sheet landed underneath it.

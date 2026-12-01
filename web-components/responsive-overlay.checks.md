@@ -176,7 +176,7 @@ visible outside.
 
 **How to verify:** Inspect the panel template for a close button that
 renders in the (full-screen) header/footer, and the handler that closes
-on Esc + hardware-back.
+on Esc + hardware-back (hardware-back via core `claimBackEntry()`, C-RO-15).
 ```bash
 grep -rnE "__(close|done|dismiss)\b|aria-label=\"?[Cc]lose|Escape|popstate" src/
 ```
@@ -401,6 +401,103 @@ don't adjust their viewport-meta.
 
 ---
 
+## C-RO-15 — Phone Back through core `claimBackEntry()`
+
+**Tier:** `[auto]` — `responsive-overlay.checks.sh`
+
+**What:** The hardware / gesture Back that closes a full-screen sheet or modal (C-RO-6) is core's
+`claimBackEntry(onBack)` (`@keenmate/web-components-core` ≥ 1.0.0-rc23, SPEC §12.9): claim on
+open, release on every other close. The component has no `history.pushState` and no `popstate`
+listener of its own.
+
+**How to verify:**
+```bash
+grep -rnE "history\.pushState|addEventListener\(\s*['\"]popstate" src/ --include=*.ts --include=*.js
+```
+
+**Pass:** no match (tests excluded); the sheet's open path calls `claimBackEntry`, every close path
+calls the release.
+
+**Failure mode:** private copies drift (per-instance entries vs one page-wide entry, immediate vs
+deferred `back()`), and an entry pushed while `lockBodyScroll()` has pinned the page records scroll
+0 — closing the sheet jumps the page to the top (all three private copies did, 2026-11-13).
+
+---
+
+## C-RO-16 — Menu hosts take the standard `menu-presentation` / `menu-side` inputs
+
+**Tier:** `[auto]` — `responsive-overlay.checks.sh`
+
+**What:** A component that opens core `openMenu()` menus (context / column / dropdown menus) spreads
+core's `createMenuPresentationInputs()` into its `static inputs` and opens every menu with
+`...getMenuPresentationOptions(this.config)` plus `labels: { back, close }` from its own `labels`
+(core ≥ 1.0.0-rc24, SPEC §12.13). No own presentation attribute, no hard-coded `presentation:`.
+
+**How to verify:**
+```bash
+grep -rn "openMenu" src/ --include=*.ts            # a menu host?
+grep -rn "createMenuPresentationInputs\|getMenuPresentationOptions" src/ --include=*.ts
+```
+
+**Pass:** no `openMenu` (N/A), or both helpers are used; each `openMenu(` call passes `labels`.
+
+**Failure mode:** one component spells it `context-menu-mode`, another hard-codes the sheet; the
+responsive rules / per-tag settings can't reach the menu; the sheet's Back / Close stay English.
+
+---
+
+## C-RO-17 — One sheet chrome (core `SHEET_CHROME_CSS`)
+
+**Tier:** `[auto]` — `responsive-overlay.checks.sh`
+
+**What:** Every full-screen sheet / phone panel header uses core's sheet chrome
+(`.km-sheet-header` / `.km-sheet-title` / `.km-sheet-close`, `SHEET_CHROME_CSS` adopted into the
+root, or `createSheetHeader()`; core ≥ 1.0.0-rc24, SPEC §12.9). The component keeps only layout
+around it (a search field in the header, a merged title-less corner) and maps its own variables onto
+the private `--_km-sheet-*` with no fallback. No own close-button chip CSS, no text ✕ glyph.
+
+**How to verify:**
+```bash
+grep -rn "SHEET_CHROME_CSS\|createSheetHeader\|km-sheet-close" src/
+grep -rnE "'\u2715'|'✕'" src/ --include=*.ts | grep -iE "close|dismiss"   # a text ✕ CLOSE (another action's ✕ icon is fine)
+```
+
+**Pass:** a component with a full-screen sheet references the chrome; no text ✕.
+
+**Failure mode:** four close buttons on one page (round mask chip, square text ✕, bordered, none),
+each with its own variables; a theme change reaches some of them.
+
+---
+
+## C-RO-18 — A phone sheet with a typeable field takes `fullscreen-autofocus`
+
+**Tier:** `[semi]` — `responsive-overlay.checks.sh` checks the row shape; a human confirms which sheets hold a field
+
+**What:** A component whose phone full-screen sheet contains a field the user types into (search box,
+date field) declares the input `{ configKey: 'shouldFullscreenAutofocus', attribute: 'fullscreen-autofocus',
+converter: toBool('default-false') }`. Off (default): the sheet opens with the keyboard down. On: the field
+IN the sheet is focused on open (a field that is optional in the sheet is brought in — the page behind the
+modal sheet is inert, a field there can't take focus). A sheet with nothing to type into has no such input.
+Reference: web-multiselect (search box), web-daterangepicker (relocated date input).
+
+**Accepted exception:** a sheet opened from an edit already in progress always focuses its field
+(web-grid combobox / autocomplete cell sheet — the user is mid-typing, Excel model). Record it in the
+component's `VALIDATION-NOTES.md`.
+
+**How to verify:**
+```bash
+grep -rn "fullscreen-autofocus" src/ --include=*.ts      # the row, default false
+grep -rn "km-sheet\|createSheetHeader" src/ --include=*.ts  # sheets — do they hold an <input>?
+```
+
+**Pass:** no phone sheet with a typeable field (N/A), or the row exists with `toBool('default-false')` and
+focuses the in-sheet field; or the accepted exception is documented.
+
+**Failure mode:** one picker pops the keyboard over its list on every open, another never can; or autofocus
+focuses a field left on the inert page — no focus, no keyboard (drp before rc26 adoption).
+
+---
+
 ## Summary checklist
 
 Paste into PR description, tick every box:
@@ -420,8 +517,12 @@ Paste into PR description, tick every box:
 [ ] C-RO-12 [semi]   BEM + variable discipline for the mode
 [ ] C-RO-13 [semi]   docs cover responsive behavior + consumer viewport-meta duties
 [ ] C-RO-14 [semi]   CHANGELOG entry
+[ ] C-RO-15 [auto]   phone Back = core claimBackEntry (no own pushState / popstate)
+[ ] C-RO-16 [auto]   menu host: createMenuPresentationInputs() + getMenuPresentationOptions() + labels
+[ ] C-RO-17 [auto]   sheet header / close = core SHEET_CHROME_CSS (no own chip, no text ✕)
+[ ] C-RO-18 [semi]   phone sheet with a typeable field: fullscreen-autofocus (default false)
 
-Tier totals: 3 auto, 9 semi, 2 manual
+Tier totals: 6 auto, 10 semi, 2 manual
 ```
 
 If any box is unchecked, the work is not done.

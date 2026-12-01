@@ -2,7 +2,7 @@
 # responsive-overlay.checks.sh
 #
 # Mechanical Tier-1 ([auto]) checks for responsive-overlay.checks.md.
-# Runs C-RO-2, C-RO-4, C-RO-8, and the auto slice of C-RO-9 (landscape
+# Runs C-RO-2, C-RO-4, C-RO-8, C-RO-15, and the auto slice of C-RO-9 (landscape
 # left/right safe-area red flag). Skips the rest of [semi] (C-RO-1, 3, 5,
 # 6, 7, 12, 13, 14) and [manual] (C-RO-10, 11) checks.
 #
@@ -58,6 +58,25 @@ echo "${C_INFO}CSS dir:${C_RESET}          $CSS_DIR"
 echo
 
 # -----------------------------------------------------------------------------
+# C-RO-16 — a menu host (opens core openMenu()) takes the standard inputs:
+# createMenuPresentationInputs() in static inputs + getMenuPresentationOptions() at open.
+# -----------------------------------------------------------------------------
+# (A function: a menu host needs no panel of its own, so it also runs when the gate skips.)
+
+check_ro16() {
+
+  MENU_HOST=$(grep -rlE "openMenu" "$TARGET/src" --include=*.ts --include=*.js 2>/dev/null | grep -vE "\.(test|spec)\.[tj]s$" || true)
+  if [[ -z "$MENU_HOST" ]]; then
+    record_skip "C-RO-16" "no openMenu() in src/ — not a menu host"
+  elif grep -rqE "createMenuPresentationInputs" "$TARGET/src" --include=*.ts --include=*.js 2>/dev/null   && grep -rqE "getMenuPresentationOptions" "$TARGET/src" --include=*.ts --include=*.js 2>/dev/null; then
+    record_pass "C-RO-16 menu host takes menu-presentation / menu-side (core createMenuPresentationInputs / getMenuPresentationOptions) — confirm labels.back / close are passed"
+  else
+    record_fail "C-RO-16" "opens openMenu() but lacks core createMenuPresentationInputs() (static inputs) and/or getMenuPresentationOptions(this.config) at open (usage.md /menu 'A component that opens menus'):
+  $MENU_HOST"
+  fi
+}
+
+# -----------------------------------------------------------------------------
 # Applicability gate (D-RO-1, heuristic) — does the component open a panel?
 # -----------------------------------------------------------------------------
 
@@ -76,6 +95,7 @@ elif [[ -d "$TARGET/src" ]] && \
 fi
 
 if [[ "$HAS_PANEL" -eq 0 ]]; then
+  check_ro16
   record_skip "C-RO-*" "no floating-panel signals (no panel class, no anchoring / presentation / popover / dialog code) — likely inline; triad N/A (D-RO-1 = B). Confirm with C-RO-1."
   echo
   echo "${C_INFO}== Summary ==${C_RESET}"
@@ -86,6 +106,8 @@ if [[ "$HAS_PANEL" -eq 0 ]]; then
 fi
 
 echo "${C_INFO}== Running [auto] checks (panel detected) ==${C_RESET}"
+
+check_ro16
 
 # -----------------------------------------------------------------------------
 # C-RO-2 — phone breakpoint media query present, single source
@@ -155,11 +177,66 @@ HAS_FULLSCREEN=$(grep -rlEi "100dv[hw]|inset:\s*0" "$CSS_DIR" 2>/dev/null | head
 if [[ -n "$HAS_FULLSCREEN" ]]; then
   if grep -rqEi "env\(safe-area-inset-(left|right)\)" "$CSS_DIR" 2>/dev/null; then
     record_pass "C-RO-9  full-screen sheet insets left/right (landscape safe-area handled) — confirm top/bottom via prose"
+  elif grep -rqE "['\"\` ]km-sheet['\"\` ]" "$TARGET/src" --include=*.ts --include=*.js 2>/dev/null; then
+    # The frame is core's `.km-sheet` (SHEET_CHROME_CSS, adopted at runtime): four-edge env() padding lives there.
+    record_pass "C-RO-9  full-screen sheet uses core .km-sheet (safe-area padding from SHEET_CHROME_CSS)"
   else
     record_fail "C-RO-9" "full-screen sheet detected but NO env(safe-area-inset-left|right) anywhere in CSS — its rows/search will clip under the landscape side nav bar / camera cutout (anti-pattern #7). Add box-sizing:border-box + four-edge env() on the sheet (constraint #4)."
   fi
 else
   record_skip "C-RO-9" "no full-screen sheet signals (100dvh/dvw / inset:0) — confirm applicability via prose"
+fi
+
+# -----------------------------------------------------------------------------
+# C-RO-15 — phone Back goes through core claimBackEntry(): no own history entry
+# (pushState / popstate listener) in the component's source. Private copies
+# drifted (per-instance vs page-wide) and all jumped the page to the top on close.
+# -----------------------------------------------------------------------------
+
+OWN_HISTORY=$(grep -rnE "history\.pushState|addEventListener\(\s*['\"]popstate" "$TARGET/src"                 --include=*.ts --include=*.js 2>/dev/null | grep -vE "\.(test|spec)\.[tj]s:" || true)
+if [[ -z "$OWN_HISTORY" ]]; then
+  record_pass "C-RO-15 no own history entry (phone Back = core claimBackEntry)"
+else
+  N=$(printf '%s
+' "$OWN_HISTORY" | grep -c ":" || true)
+  record_fail "C-RO-15" "$N own pushState / popstate site(s) — use core claimBackEntry(onBack) (usage.md 'Phone sheet session'):
+$OWN_HISTORY"
+fi
+
+# -----------------------------------------------------------------------------
+# C-RO-17 — one sheet chrome: a full-screen sheet uses core SHEET_CHROME_CSS /
+# createSheetHeader (km-sheet-close); no text ✕ close glyph (a ✕ on a line that
+# mentions close / dismiss — a ✕ icon of another action, e.g. "Clear sort", is fine).
+# -----------------------------------------------------------------------------
+
+TEXT_X=$(grep -rnF -e "'\u2715'" -e '"\u2715"' -e "'✕'" -e '"✕"' "$TARGET/src" --include=*.ts --include=*.js 2>/dev/null | grep -vE "\.(test|spec)\.[tj]s:" | grep -iE "close|dismiss" || true)
+if [[ -n "$TEXT_X" ]]; then
+  record_fail "C-RO-17" "text ✕ close glyph — use core's sheet chrome (km-sheet-close, a masked --base-icon-close):
+$TEXT_X"
+elif [[ -n "$HAS_FULLSCREEN" ]]; then
+  if grep -rqE "SHEET_CHROME_CSS|createSheetHeader|km-sheet-close" "$TARGET/src" 2>/dev/null; then
+    record_pass "C-RO-17 full-screen sheet uses core's sheet chrome"
+  else
+    record_fail "C-RO-17" "full-screen sheet without core's sheet chrome — adopt SHEET_CHROME_CSS + km-sheet-header / -title / -close (usage.md 'Sheet header')"
+  fi
+else
+  record_skip "C-RO-17" "no full-screen sheet signals"
+fi
+
+# -----------------------------------------------------------------------------
+# C-RO-18 — fullscreen-autofocus: when the row exists it is the standard shape
+# (shouldFullscreenAutofocus, toBool('default-false')). Whether a sheet holds a
+# typeable field (so needs the row) is a human call — listed as semi below.
+# -----------------------------------------------------------------------------
+
+AF_ROW=$(grep -rhE "attribute:\s*'fullscreen-autofocus'" "$TARGET/src" --include=*.ts --include=*.js 2>/dev/null | head -1 || true)
+if [[ -z "$AF_ROW" ]]; then
+  record_skip "C-RO-18" "no fullscreen-autofocus input (fine when no phone sheet holds a typeable field — semi, confirm)"
+elif echo "$AF_ROW" | grep -qE "shouldFullscreenAutofocus" && echo "$AF_ROW" | grep -qE "toBool\('default-false'\)"; then
+  record_pass "C-RO-18 fullscreen-autofocus = shouldFullscreenAutofocus, toBool('default-false') — confirm it focuses the field IN the sheet"
+else
+  record_fail "C-RO-18" "fullscreen-autofocus row is not the standard shape (configKey shouldFullscreenAutofocus, converter toBool('default-false')):
+  $AF_ROW"
 fi
 
 # -----------------------------------------------------------------------------
@@ -182,6 +259,7 @@ echo "    [semi]   C-RO-9  (top/bottom safe-area on chrome — left/right auto-c
 echo "    [semi]   C-RO-12 (BEM + variable discipline for the mode)"
 echo "    [semi]   C-RO-13 (docs cover responsive behavior + viewport-meta duties)"
 echo "    [semi]   C-RO-14 (CHANGELOG entry)"
+echo "    [semi]   C-RO-18 (which phone sheets hold a typeable field -> fullscreen-autofocus)"
 echo "    [manual] C-RO-10 (soft-keyboard behavior on device/emulator)"
 echo "    [manual] C-RO-11 (visual smoke test — phone full-screen, tablet anchored)"
 echo "  Run the .checks.md prose for those."

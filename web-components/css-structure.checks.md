@@ -127,7 +127,15 @@ ls *.css | grep -v "^main.css$" | while read f; do
 done
 ```
 
-**Pass:** Empty output (every file is imported, no orphans).
+**Exception — element-specific `?inline` partial:** a package that ships
+several elements may keep a partial that only one element needs out of
+`main.css` and load it from that element's TS file with a Vite `?inline`
+import (`import s from './css/indicator.css?inline'`). Such a file is not an
+orphan: the check also accepts a `?inline` import of it from any non-test
+`.ts` file under `src/`.
+
+**Pass:** Empty output (every file is imported by `main.css` or by a TS
+`?inline` import — no orphans).
 
 **Failure mode:** A new file is created but never loads. Or an old file
 remains after a feature was removed.

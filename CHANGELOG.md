@@ -8,9 +8,84 @@ Categories used: **Added**, **Changed**, **Removed**, **Fixed**.
 
 ---
 
+## 2026-12-01
+
+### Changed
+
+- **Helper classes use the plural `Helpers` suffix** (component-structure.md class table):
+  `DomHelpers`, `DateHelpers`. A helpers class holds more than one helper; matches the general
+  Bliss rule in `web/docs/coding-guidelines/general-naming-conventions.md` (plural for helpers,
+  extensions, mappers, providers, managers and services; singular for uncountable nouns and a
+  single external system).
+
+---
+
+## 2026-11-24
+
+### Added
+
+- **D-NC-30: internal verbs, lookups and parameters** (naming-conventions.md, from the
+  svelte-treeview + web-treeview review). The verb registry now covers private names too:
+  `dispatch*` fires events (`notify*` is reserved for a visible user message, `announce*` for a
+  screen-reader announcement, no `emit*` method names); `reconcile*` replaces `sync*` /
+  `mirror*`; `compute*` replaces `calculate*` / `project*`; new rows `process`, `start` /
+  `complete` (operation ends, not `begin` / `finish` / `engage`), `announce`; `_handle*` replaces
+  `_on*`. **Lookups:** `get*` by key, `find*` only for a walk whose result may be absent. The
+  "Labels" section's "no `find*`" was too strict and is replaced. Glossary: `sort` vs `reorder`.
+  **Parameters:** no bare positional booleans (options object with `is*` / `should*`), dead
+  parameters removed, rc migrations keep a data-destroying boolean with a deprecation warning.
+  Modifier flags `is*Pressed`; `*Size` also covers a batch size; a `*Member` without
+  `get*Callback` is right for structural and write-back members (recorded under C-NC-6). New
+  anti-pattern rows; the lifecycle-verb row now allows `start*` / `complete*` for an operation.
+- **C-NC-16 `[semi]` — internal verbs come from the registry** (naming-conventions.checks.sh):
+  fails on declarations (methods, functions, arrow functions bound to a name; perl reads each file
+  whole, so multi-line signatures count) named `emit` / `sync` / `mirror` / `calculate` / `project` /
+  `begin` / `finish` / `engage` / `apply*` or `_on*`; lists `notify*` for review. First run: every
+  component fails (svelte-treeview 3, web-treeview 22, web-multiselect 16, web-daterangepicker 22,
+  web-commandpalette 8, web-editor 13, web-grid 24, web-dropzone 20, core 15); the devkit
+  playground passes. Full list: `C:/Git/KM/_agent-progress/naming-c-nc-16-hits.md`.
+- **C-NC-17 `[manual]`** — no bare positional booleans; `find*` only for walks.
+
+### Fixed
+
+- **CSS variable examples named variables that don't exist.** naming-conventions.md's casing table
+  showed `--ms-bg` / `--base-text-color` and theme-container.md declared `--ms-bg`; web-multiselect has
+  `--ms-main-bg`, and the base set has `--base-text-color-1`. The casing row now shows
+  `--ms-option-bg-hover` / `--base-text-color-1` and points to base-variables.md's naming rule
+  (`--<prefix>-<part>-<property>`); theme-container.md uses `--ms-main-bg`.
+
+---
+
+## 2026-11-22
+
+### Changed
+
+- **D-CST-7 / C-CST-8 — `Options` and `Result` join the TS suffix set.** `Options` = the
+  settings argument of one function / method call (`ScrollToPathOptions`, `ExpandOptions`;
+  never the component's configuration, which stays `Config`); `Result` = what an operation
+  returns when it reports an outcome (`InsertArrayResult`, `PasteResult`). Both were already
+  used throughout web-components-core and the treeviews; the closed set had no name for
+  either. `Options` as a legacy CONFIGURATION alias is still migration-only. Updated in
+  component-structure.md (suffix table), component-structure.decisions.md,
+  component-structure.checks.md, naming-conventions.decisions.md (D-NC-10 summary) and the
+  web-components README checklist. The `.checks.sh` scripts only flag forbidden suffixes, so
+  they are unchanged.
+
+---
+
 ## 2026-11-10
 
 ### Added
+
+- **D-NC-29 / C-NC-14 — Svelte: native events lowercase, component events camelCase.**
+  naming-conventions.md gains "Svelte: native events vs component events": a Svelte
+  component forwards native DOM events itself, so an `on*` prop is lowercase only for an
+  event the browser dispatches, passed through untouched with its `Event` (`onclick`,
+  `oninput`, usually via `...rest`); every event the component defines is `on` + PascalCase
+  with one `ctx` — including `onChange({ value })` next to a forwarded native `onchange`.
+  All-lowercase events (Svelte 5 element style, `onopenchange`) were considered and
+  rejected. New `[auto]` check C-NC-14 flags lowercase `on*` props that aren't native event
+  names. Came out of the svelte-fluentui 2.0 revision.
 
 - **release-notes triad** (release-notes.md / .decisions.md / .checks.md / .checks.sh). Every
   version published to npm — rc and final — ships `release-notes/<version>.md`: the upgrade
@@ -27,11 +102,40 @@ Categories used: **Added**, **Changed**, **Removed**, **Fixed**.
   the CHANGELOG, Step 9 ships `release-notes/`, Step 10 stages the file. New check **C-PC-11**
   — every per-repo `/publish` fails it until updated (web-multiselect's included).
 - **readme-structure.md:** each What's New section opens with an upgrade-guide line.
+- **C-PC-12 `[auto]` — the canonical sections are compared with the spec, not with
+  web-multiselect.** `publish-command.checks.sh` used web-multiselect's publish.md as the
+  reference (`DEFAULT_REF`) for C-PC-3 / C-PC-4, and nothing compared the rest of the
+  canonical text, so the copies drifted from the spec and from each other (the release-notes
+  wiring above never reached the reference). The script now reads `publish-command.md` itself:
+  C-PC-3 / C-PC-4 take their text from it, and C-PC-12 walks every fenced canonical block
+  against the repo's section under the same heading (`{{VAR}}` matches the repo's value, a
+  variable-only line any number of lines, blank lines ignored, extras after the canonical text
+  allowed) and prints the first differing line. `PUBLISH_REFERENCE` is gone. First run: the
+  devkit, web-multiselect and web-dropzone each differ in 4–5 sections (the release-notes
+  bullets of Steps 1 / 4 / 5, and an "Or `make publish`." the spec doesn't have).
 - **Root `README.md`**: what this repository is, how the topics / decisions / checks / scripts
   fit together, how to run the checks and the slash commands, how to change the guidelines.
 
 ### Changed
 
+- **release-notes.md — which versions get notes.** Notes stay mandatory (C-RN-1 still fails a
+  repo with no `release-notes/`) for every rc, minor and major, and for a patch with an
+  `Added` / `Changed` / `Removed` / `Security` entry. A **quiet patch** — a final `X.Y.Z`
+  (Z > 0) whose CHANGELOG section has only `Fixed` / `Internal` — may skip them; the
+  CHANGELOG is the record. C-RN-1 skips quiet patches and lists them as info. `/publish`
+  Step 1 / Step 5 canonical text follows (every per-repo copy updated; C-PC-12).
+- **release-notes.md — `## Documentation`**, a new optional section between Fixes and
+  Internal (C-RN-4 order), for spec / docs changes consumers build on. web-components-core's
+  notes had used their own `## Examples and docs`.
+- **release-notes.md / D-RN-1 — monorepos with several packages.** Lockstep versions: one
+  notes file per version in the package consumers install, grouped by package where it
+  helps. Independent versions: a `release-notes/` per package.
+- **Company name:** Keenmate (never KeenMate) in color-scheme.md and base-variables.md.
+- **core-adoption.md — readonly text surfaces.** A readonly editor / code view needs focus +
+  select + copy; a moving caret is optional (core SPEC §6.4, decided 2026-11-10).
+- **core-adoption.checks.sh — test helpers are not component source.** `src_grep` skips `e2e/`,
+  `test/`, `tests/` folders (a monorepo root has no `src/`, so the scan covered the repo; grid's
+  `e2e/helpers.ts` needed a C-CA-4 allow marker). Q23, 2026-11-10.
 - **color-scheme.md rewritten to the core theme model.** Core detects the page / `theme-source`
   signal once per page and writes `data-context-theme` on every host; a web component carries
   exactly the four canonical rules (`:host([data-context-theme="dark"|"light"])`, then
@@ -44,6 +148,13 @@ Categories used: **Added**, **Changed**, **Removed**, **Fixed**.
   css-structure.md, example-web-player.md (its sample `dark-mode.css` is the canonical block).
 - **`data-theme` is the only per-instance theme switch** (D-CS-3): not `data-bs-theme` on the
   host, no `theme` attribute, no class.
+- **Four checks accept valid monorepo / multi-element shapes** (web-dropzone, Q27 item 7):
+  **C-CS-5** also looks for the dark-mode fixture at the monorepo root (nearest ancestor whose
+  `package.json` has `workspaces`); **C-CSS-5** accepts a partial loaded by a TS `?inline`
+  import (one element's own CSS) as not orphaned; **C-TC-7** accepts `display: contents` when
+  its rule carries the marker `/* zero-footprint host: <reason> */` (unmarked still fails);
+  **C-RS-3** SKIPs a monorepo root whose README links every `packages/*` package (packages
+  still need their `docs/`). Rule text, .checks.md and .checks.sh updated.
 
 ### Added
 

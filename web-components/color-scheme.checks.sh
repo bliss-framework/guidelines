@@ -110,28 +110,45 @@ fi
 # -----------------------------------------------------------------------------
 # C-CS-5 — Contrast test fixture exists
 #   Conventional locations: docs/test/dark-mode.html or e2e/dark-mode.spec.ts
+#   Monorepo: when TARGET is a package inside a monorepo, the same locations
+#   are also tried at the monorepo root (nearest ancestor whose package.json
+#   has a "workspaces" field) — the fixture usually lives there.
 # -----------------------------------------------------------------------------
+
+FIXTURE_ROOTS=("$TARGET")
+CS5_DIR="$(dirname "$TARGET")"
+while :; do
+  if [[ -f "$CS5_DIR/package.json" ]] && grep -q '"workspaces"' "$CS5_DIR/package.json" 2>/dev/null; then
+    FIXTURE_ROOTS+=("$CS5_DIR")
+    break
+  fi
+  CS5_PARENT="$(dirname "$CS5_DIR")"
+  [[ "$CS5_PARENT" == "$CS5_DIR" ]] && break
+  CS5_DIR="$CS5_PARENT"
+done
 
 FOUND_FIXTURE=0
 LOCATIONS=()
-for path in \
-    "$TARGET/docs/test/dark-mode.html" \
-    "$TARGET/docs/dark-mode.html" \
-    "$TARGET/e2e/dark-mode.spec.ts" \
-    "$TARGET/e2e/dark-mode.spec.js" \
-    "$TARGET/test/dark-mode.html" \
-    "$TARGET/test/dark-mode.spec.ts" \
-    "$TARGET/examples-theming.html"; do
-  if [[ -f "$path" ]]; then
-    FOUND_FIXTURE=1
-    LOCATIONS+=("$path")
-  fi
+for root in "${FIXTURE_ROOTS[@]}"; do
+  for path in \
+      "$root/docs/test/dark-mode.html" \
+      "$root/docs/dark-mode.html" \
+      "$root/e2e/dark-mode.spec.ts" \
+      "$root/e2e/dark-mode.spec.js" \
+      "$root/test/dark-mode.html" \
+      "$root/test/dark-mode.spec.ts" \
+      "$root/examples-theming.html"; do
+    if [[ -f "$path" ]]; then
+      FOUND_FIXTURE=1
+      LOCATIONS+=("$path")
+    fi
+  done
 done
 
 if [[ "$FOUND_FIXTURE" -eq 1 ]]; then
   record_pass "C-CS-5  contrast test fixture exists (${LOCATIONS[0]})"
 else
-  record_fail "C-CS-5" "no dark-mode fixture found at conventional locations"
+  record_fail "C-CS-5" "no dark-mode fixture found at conventional locations (package, or the monorepo root if it is a workspace package)"
 fi
 
 # -----------------------------------------------------------------------------

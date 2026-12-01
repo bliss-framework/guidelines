@@ -50,3 +50,11 @@ codes assigned?
 **Default:** A for a fully uncoded site, B otherwise.
 
 **Your pick:** ____________
+
+## 2026-11-21 — one localization page, same six sections everywhere
+
+**Decision (user, 2026-11-19 + 11-21):** every component gets `examples-localization.html` (`LO`) with the same six
+sections in the same order (instance labels, page dictionary, translateCallback, twin fallback, locale formatting,
+shouldEscapeLabels); a non-applicable section stays with one line. Reference: core PG07. Rule: example-pages.md →
+"The localization page", check C-EP-5.
+

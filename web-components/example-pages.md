@@ -1,14 +1,14 @@
 # Example pages — section codes
 
 **Applies to every component's example site** (`examples-*.html` at the
-package root). Today this topic covers one rule: every example carries a
+package root). Two rules: the shared localization page (below), and every example carries a
 short, permanent **section code** — `TH01`, `BU03`, `AB07` — so a person
 can point at an example in one token ("TH07 is broken in dark mode") and
 anyone, human or agent, finds it without a search.
 
 Walk [example-pages.decisions.md](./example-pages.decisions.md) when you
 add a page, and run [example-pages.checks.md](./example-pages.checks.md)
-(C-EP-1 … C-EP-4) before declaring an example change done.
+(C-EP-1 … C-EP-5) before declaring an example change done.
 
 ---
 
@@ -77,6 +77,28 @@ the code lands in the URL hash (`#th07-per-instance-data-theme`). A deep
 link therefore carries the code too. A section may set its own `id`; if
 it does, start it with the lowercased code (`id="th07-…"`) for the same
 reason.
+
+## The localization page (every component, 2026-11-21)
+
+Every component has `examples-localization.html` (prefix `LO`) with the SAME sections in the SAME order, so a
+user who learned one component's localization knows them all. Reference: core `examples-page.html` PG07.
+
+| # | Section | Shows |
+|---|---|---|
+| 1 | Instance `labels` | override texts on ONE element, a short key (`buttons.clear`) and a full key (`<component>.buttons.clear`) |
+| 2 | Page-wide dictionary | one `window.components.locale.labels` JSON (as an app loads it) translating every instance on the page |
+| 3 | `translateCallback` | an i18next-like lookup: the element's own callback first, `null` → the page-wide one; instance `labels` still win |
+| 4 | Screen-reader name / tooltip follow | translate a visible caption → the matching `ariaLabels.x` / `tooltips.x` nobody set follow; print the accessible name next to it |
+| 5 | `locale` + formatting | numbers / dates in the element's language (`locale` input, page locale, browser) |
+| 6 | `shouldEscapeLabels` | a label with markup, shown escaped (`window.components.security.shouldEscapeLabels`) and raw |
+
+- Each section: the live component, a short code sample, toggles (checkbox / buttons) switching the setting on and off.
+- A section that doesn't apply to the component stays, with ONE line saying why (e.g. "web-grid formats no dates —
+  see LO05 numbers only"), so the structure is identical everywhere.
+- Devkit kit classes only (no page-local layout CSS). Component-specific extras (week start, month names, …) come
+  AFTER the six, with the next free codes.
+- A page that already exists keeps its published codes (codes are permanent): add the missing shared sections
+  with the next free numbers and order the page so the shared six come first.
 
 ## Where this does not apply
 

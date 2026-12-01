@@ -33,6 +33,16 @@ A version tagged `[PUBLISHED]` that never actually reached npm (its
 changes folded into the next notes file) is a legitimate exception —
 mark it ⚠️ with the version that folds it in.
 
+A **quiet patch** needs no file: a final `X.Y.Z` with Z > 0 whose
+CHANGELOG section has only `### Fixed` / `### Internal` subsections
+([release-notes.md](./release-notes.md) → Which versions get notes).
+The script skips those and lists them as info. Notes are still required
+from the first publish on — a repo with no `release-notes/` fails.
+
+A **lockstep monorepo** package (release-notes.md → "Location and shipping") has no folder of its own: when its
+README links to `release-notes/` and a sibling `packages/*/release-notes/` exists, the script skips C-RN-1 … C-RN-9
+for it (the notes live in the sibling).
+
 **Pass:** No published version since adoption is missing its notes.
 
 **Failure mode:** A reader on `3.0.0-rc01` looking for what changed in
@@ -90,7 +100,7 @@ this order (each optional one may be absent):
 `Contents` → `Requirements` → `Upgrade checklist` → `Breaking changes`
 → `Behaviour changes` → `New features` (or several `New features — <area>`)
 → `New API` → `Visible changes without a migration` → `Fixes` →
-`Internal`.
+`Documentation` → `Internal`.
 
 **Pass:** Required sections present; no unknown `##` heading; order
 holds.
@@ -146,17 +156,22 @@ nothing to do — write `- [ ] Nothing required: <why>`.
 
 ---
 
-## C-RN-8 — `release-notes` ships in the tarball
+## C-RN-8 — The current version's notes ship, and only those
 
 **Tier:** `[auto]`
 
-**What:** `package.json` `files` contains `release-notes` (or
-`release-notes/`). If there's no `files` field, everything ships — pass.
+**What:** `package.json` `files` lists `release-notes/<version>.md` for
+the `version` in the same `package.json`, and does not list the whole
+folder (`release-notes`, `release-notes/`, `release-notes/**`) or any
+other version's file.
 
-**Pass:** Listed, or no `files` field. N/A if D-RN-2 = B.
+**Pass:** Exactly the current version's file is listed. N/A if D-RN-2 =
+B, or when the version has no notes file (a patch that skipped them —
+then no `release-notes` entry at all).
 
 **Failure mode:** The upgrade guide exists on GitHub but not in
-`node_modules`, where agents and offline readers look.
+`node_modules`, where agents and offline readers look; or every old rc's
+notes ship and the package grows with each release.
 
 **Tag:** D-RN-2.
 
@@ -245,14 +260,14 @@ the consumer's form in production.
 ## Summary checklist (paste into PR description)
 
 ```
-[ ] C-RN-1  [auto]   Every published version since adoption has release-notes/<version>.md
+[ ] C-RN-1  [auto]   Every published version since adoption has release-notes/<version>.md (quiet patches excepted)
 [ ] C-RN-2  [auto]   File names are exact versions (no v, nothing else in the folder)
 [ ] C-RN-3  [auto]   Header: title with version, Released/status line, absolute CHANGELOG link
 [ ] C-RN-4  [auto]   Contents + Requirements + Upgrade checklist present; sections canonical and in order
 [ ] C-RN-5  [auto]   Contents lists every ## section in order
 [ ] C-RN-6  [auto]   Every #anchor link resolves to a heading in the file
 [ ] C-RN-7  [auto]   Upgrade-checklist items are `- [ ]` task boxes (at least one)
-[ ] C-RN-8  [auto]   package.json files includes release-notes (or D-RN-2 = B)
+[ ] C-RN-8  [auto]   package.json files ships exactly release-notes/<version>.md (or D-RN-2 = B)
 [ ] C-RN-9  [auto]   README What's New sections link their notes files
 [ ] C-RN-10 [semi]   Requirements table matches package.json dependencies
 [ ] C-RN-11 [semi]   Baseline follows the rules (consolidated for a final after rcs)

@@ -287,6 +287,21 @@ else
 fi
 
 # -----------------------------------------------------------------------------
+# C-BV-15 — Overlay z-index comes from the --base-z-* tiers (no bare >= 100)
+# -----------------------------------------------------------------------------
+
+mapfile -t BARE_Z < <(
+  grep -nE "(z-index[a-z-]*|z-index)\s*:\s*[0-9]{3,}\s*[;!]" "$CSS_DIR"/*.css 2>/dev/null
+)
+
+if [[ "${#BARE_Z[@]}" -eq 0 ]]; then
+  record_pass "C-BV-15 overlay z-index comes from the --base-z-* tiers"
+else
+  printf "        %s\n" "${BARE_Z[@]:0:5}"
+  record_fail "C-BV-15" "${#BARE_Z[@]} bare z-index value(s) >= 100 (use var(--base-z-<tier>, N))"
+fi
+
+# -----------------------------------------------------------------------------
 # Summary
 # -----------------------------------------------------------------------------
 

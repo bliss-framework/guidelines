@@ -37,13 +37,10 @@ TARGET="$(cd "$TARGET" && pwd)"
 
 PUBLISH_FILE="$TARGET/.claude/commands/publish.md"
 
-# Default reference: web-multiselect (the file every other component was aligned to)
-DEFAULT_REF="C:/Git/KM/web-multiselect/.claude/commands/publish.md"
-REFERENCE="${PUBLISH_REFERENCE:-$DEFAULT_REF}"
-if [[ ! -f "$REFERENCE" ]]; then
-  # Fallback: look anywhere under C:/Git/KM/
-  REFERENCE=$(find /c/Git/KM -path '*/.claude/commands/publish.md' 2>/dev/null | head -1)
-fi
+# The canonical text lives in the spec next to this script (publish-command.md →
+# "Unified sections — required text"), never in a component's copy of it.
+SPEC_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/publish-command.md"
+REFERENCE="$SPEC_FILE"
 
 PASS=0; FAIL=0; SKIP=0
 if [[ -t 1 ]]; then
@@ -58,7 +55,7 @@ record_fail() { echo "${C_FAIL}❌ FAIL${C_RESET} $1 — $2"; FAIL=$((FAIL+1)); 
 record_skip() { echo "${C_SKIP}⏭  SKIP${C_RESET} $1 — $2"; SKIP=$((SKIP+1)); }
 
 echo "${C_INFO}Component target:${C_RESET} $TARGET"
-echo "${C_INFO}Reference:${C_RESET}       $REFERENCE"
+echo "${C_INFO}Spec:${C_RESET}            $REFERENCE"
 echo
 
 echo "${C_INFO}== Running [auto] checks ==${C_RESET}"
@@ -79,9 +76,9 @@ else
   exit 1
 fi
 
-# Quick sanity: bail if the reference file is missing or unreadable
+# Quick sanity: bail if the spec is missing (the script must sit next to it)
 if [[ ! -f "$REFERENCE" ]]; then
-  echo "${C_FAIL}ERROR${C_RESET} reference publish.md not found ($REFERENCE) — set PUBLISH_REFERENCE env var"
+  echo "${C_FAIL}ERROR${C_RESET} spec not found ($REFERENCE) — run the script from the rulebook's web-components/ folder"
   exit 2
 fi
 
@@ -383,6 +380,86 @@ if [[ "${#RN_MISSING[@]}" -eq 0 ]]; then
   record_pass "C-PC-11 release notes drafted (Step 1), validated (Step 5), staged (Step 10)"
 else
   record_fail "C-PC-11" "missing: ${RN_MISSING[*]} — see publish-command.md Section 5 / 9 / 14"
+fi
+
+# -----------------------------------------------------------------------------
+# C-PC-12 — Every canonical section opens with the spec's text
+# -----------------------------------------------------------------------------
+#
+# Each ```markdown block in the spec is one canonical section; its first line is
+# the heading. In the target, the section under that heading (tag ignored) must
+# start with the block's lines, in order:
+#   - blank lines are ignored on both sides;
+#   - {{VAR}} inside a line matches any text; a line that is only {{VAR}} (a
+#     stage list, an optional `cd`) matches zero or more lines;
+#   - \`\`\` in the spec is a literal ``` fence;
+#   - lines after the canonical text are the repo's extras and are allowed.
+
+CANONICAL_DRIFT=$(awk -v spec="$REFERENCE" '
+  function trim(s) { sub(/[ \t\r]+$/, "", s); return s }
+  # Literal pieces between {{VAR}}s must appear in order; the first anchors the
+  # start, the last the end. No regex, so nothing in the text needs escaping.
+  function matches(line, specLine,   parts, count, i, position, found) {
+    count = split(specLine, parts, /\{\{[A-Z_]+\}\}/)
+    if (count == 1) return line == specLine
+    if (substr(line, 1, length(parts[1])) != parts[1]) return 0
+    position = length(parts[1]) + 1
+    for (i = 2; i < count; i++) {
+      found = index(substr(line, position), parts[i])
+      if (!found) return 0
+      position += found - 1 + length(parts[i])
+    }
+    return length(line) - position + 1 >= length(parts[count]) && substr(line, length(line) - length(parts[count]) + 1) == parts[count]
+  }
+  function isVarOnly(s) { return s ~ /^[ \t]*\{\{[A-Z_]+\}\}[ \t]*$/ }
+  BEGIN {
+    blockCount = 0; inBlock = 0
+    while ((getline line < spec) > 0) {
+      line = trim(line)
+      if (!inBlock && line == "```markdown") { inBlock = 1; blockCount++; lineCount[blockCount] = 0; continue }
+      if (inBlock && line == "```") { inBlock = 0; continue }
+      if (inBlock) {
+        gsub(/\\`/, "`", line)
+        if (line == "") continue
+        lineCount[blockCount]++
+        block[blockCount, lineCount[blockCount]] = line
+      }
+    }
+  }
+  { line = trim($0); if (line != "") { targetLines[++targetCount] = line } }
+  END {
+    for (b = 1; b <= blockCount; b++) {
+      heading = block[b, 1]
+      start = 0
+      for (t = 1; t <= targetCount; t++) {
+        if (targetLines[t] == heading || index(targetLines[t], heading " [") == 1) { start = t; break }
+      }
+      if (!start) { print heading " — heading not found"; continue }
+      t = start + 1; isWildcard = 0
+      for (s = 2; s <= lineCount[b]; s++) {
+        specLine = block[b, s]
+        if (isVarOnly(specLine)) { isWildcard = 1; continue }
+        if (isWildcard) {
+          limit = t + 60
+          while (t <= targetCount && t < limit && !matches(targetLines[t], specLine)) t++
+          isWildcard = 0
+        }
+        if (t > targetCount || !matches(targetLines[t], specLine)) {
+          got = (t > targetCount) ? "(end of file)" : targetLines[t]
+          print heading " — spec: " substr(specLine, 1, 110) " | file: " substr(got, 1, 110)
+          break
+        }
+        t++
+      }
+    }
+  }
+' "$PUBLISH_FILE")
+
+if [[ -z "$CANONICAL_DRIFT" ]]; then
+  record_pass "C-PC-12 every canonical section opens with the spec's text"
+else
+  printf '%s\n' "$CANONICAL_DRIFT" | sed 's|^|        |'
+  record_fail "C-PC-12" "$(printf '%s\n' "$CANONICAL_DRIFT" | wc -l) canonical section(s) differ from publish-command.md — copy the spec's text (first differing line shown)"
 fi
 
 # -----------------------------------------------------------------------------

@@ -214,7 +214,7 @@ class.
 | Logic class (web-component-hosted) | `Web` + PascalCase feature name | `WebMultiSelect<T>`, `WebGrid` |
 | Logic class (Svelte-hosted) | PascalCase feature name + `Controller` / `Coordinator` | `TreeController`, `RenderCoordinator` |
 | Service class | Bare PascalCase, no suffix | `Tooltip`, `VirtualScroll` |
-| Helper class (stateless tool) | PascalCase + `Helper` suffix | `DomHelper`, `DateHelper` |
+| Helpers class (stateless tools) | PascalCase + `Helpers` suffix | `DomHelpers`, `DateHelpers` |
 | Model / DTO interface | Bare PascalCase | `User`, `MultiSelectOption`, `LTreeNode<T>` |
 
 Pick one form per package and stay consistent. Don't drift between
@@ -232,7 +232,8 @@ Closed set — use these suffixes and nothing else:
 | Suffix | Used for | Example |
 |--------|----------|---------|
 | `Config` | The component's configuration object accepted by its constructor / setter | `MultiSelectConfig<T>`, `GridConfig` |
-| `Options` | Legacy or external-shape options; coexists with `Config` only during migration | `MultiSelectOptions` (deprecated alias) |
+| `Options` | The settings argument of ONE function / method call (not the component's configuration — that is `Config`). Also the legacy name of a component's options object, which coexists with `Config` only during migration | `ScrollToPathOptions`, `ExpandOptions`, `OpenMenuOptions`; legacy: `MultiSelectOptions` (deprecated alias) |
+| `Result` | What an operation returns when it reports an outcome (success, counts, the failed or skipped items) rather than a plain value | `InsertArrayResult<T>`, `PasteResult<T>`, `RemoveBranchResult` |
 | `EventDetail` | `CustomEvent.detail` payload (web-components only) | `MultiSelectEventDetail<T>` |
 | `Context` | Information passed to a user-supplied rendering callback | `OptionContentRenderContext`, `BadgeContentRenderContext` |
 | `Spec` | A declarative descriptor / table-driven entry | `AttrSpec` (web-multiselect's `ATTRIBUTE_TABLE` row shape) |

@@ -148,9 +148,11 @@ The seam is whether the component uses the return value:
 | Ignored (fire-and-forget) | **event** | `on*` field (Svelte prop *or* JS config field) and/or bare `CustomEvent` |
 | Consumed by the component | **callback** | `before*Callback` / `get*Callback` / plain `*Callback` |
 
-`*Callback` is reserved for return-consuming functions. A void-returning
-field named `*Callback` is an event wearing the wrong suffix — rename to
-`on*`. An `on*` field that returns a value the component reads is the
+`*Callback` is reserved for functions whose return the component uses, or
+that do part of the component's job it relies on (D-NC-26, revised
+2026-11-28: `dismissCallback`, `afterExitCallback`). A void-returning
+field named `*Callback` that nothing waits on is an event wearing the
+wrong suffix — rename to `on*`. An `on*` field that returns a value the component reads is the
 inverse error — rename to the matching `*Callback`. A content provider
 that writes into the element it's given (`render*Callback`, or a
 `*Callback` taking an `HTMLElement`) has its result used too; it isn't
@@ -178,19 +180,23 @@ grep -rEn "^\s+on[A-Z]\w*\??:\s*\(" \
     packages/<component>/src/lib/**/*.svelte.ts
 ```
 
-(a) must return **no matches**. For each match in (b), read the return
+(a) must return **no matches**, except a job handed to the caller (the
+component relies on the work — `dismissCallback`, `afterExitCallback`);
+list each such field in `VALIDATION-NOTES.md` under C-NC-4 with the job. For each match in (b), read the return
 type: anything other than `void` / `Promise<void>` means the function
 consumes its return and is a callback mis-named `on*` — rename it to the
 matching `before*Callback` / `get*Callback` / plain `*Callback`.
 
-**Pass:** Query (a) returns nothing. Every `on*` field in (b) returns
-void. The `Callback` suffix appears only on return-consuming functions;
-events (return ignored) are `on*` and/or a bare `CustomEvent`.
+**Pass:** Query (a) returns nothing but noted handed-over jobs. Every
+`on*` field in (b) returns void. The `Callback` suffix appears only on
+functions whose return is used or whose work is relied on; events
+(return ignored, nothing waits) are `on*` and/or a bare `CustomEvent`.
 
-**Failure mode:** A fire-and-forget notification named `*Callback`
-(`selectCallback`, `clickCallback`) tells readers the return value
-matters when it doesn't — the exact mislabel that forced
-`onClick → clickCallback` in web-multiselect.
+**Failure mode:** A fire-and-forget event named `*Callback`
+(`selectCallback`, `clickCallback`, `placedCallback`) tells readers the
+function must do something when nothing depends on it; the inverse — an
+`on*` the component relies on (`onDismiss` that has to close the panel)
+— hides a required step.
 
 **Tag:** D-NC-5.
 
@@ -313,6 +319,10 @@ grep -hEon "className\s*=\s*['\"][^'\"]+['\"]|class=['\"][^'\"]+['\"]" \
 Every match (other than CSS pseudo-classes like `:host`, `:focus`,
 `:hover`) should start with `<prefix>__`, optionally followed by
 `--modifier`.
+
+Exception (2026-11-21): core-shared classes `.km-<name>[__el][--mod]` (core `ICON_CSS` `.km-icon`,
+`SHEET_CHROME_CSS` `.km-drawer`) — core adoption requires them, the component doesn't own their names.
+C-CSS-7 uses the same regex.
 
 **Pass:** Every class is `<prefix>__element` or
 `<prefix>__element--modifier`. No `<prefix>__element__sub-element`.
@@ -446,6 +456,37 @@ Skipped when the component shows no messages.
 
 ---
 
+## C-NC-14 — Svelte: lowercase `on*` props are native events only
+
+**Tier:** `[auto]` (Svelte only; N/A for web components)
+
+**What:** In a Svelte component's `Props`, an `on*` prop is lowercase
+only when its name (minus `on`) is an event the browser dispatches
+(`click`, `input`, `keydown`, `change`, `focus`, `blur`, `drag*`,
+`pointer*`, …) and the handler receives that native `Event`. Every
+event the component defines is `on` + PascalCase.
+
+**How to verify:**
+```bash
+grep -rEn "^\s*on[a-z]+\??\s*:\s*\(" packages/<component>/src/lib --include=*.svelte --include=*.svelte.ts
+```
+
+**Pass:** every hit's name is a native DOM event name. The script also
+skips object-literal values (`onclick: (ctx) => {`).
+
+**Not covered by the script (review by hand):** a native name whose
+handler is re-shaped (`onclick?: (ev, previousValue) => void`,
+`onchange?: (value: string) => void`) — it should be the native `Event`,
+or become a camelCase component event (`onChange({ value })`).
+
+**Failure mode:** Consumers can't tell which handlers get a browser
+`Event` and which get a ctx; long component events become unreadable
+(`onselectedoptionschange`).
+
+**Tag:** D-NC-29.
+
+---
+
 ## Summary checklist
 
 Paste into PR description:
@@ -465,6 +506,83 @@ Naming conventions
 [ ] C-NC-11 [auto]   TS interface suffixes from closed set
 [ ] C-NC-12 [semi]   no magic strings inline
 [ ] C-NC-13 [auto]   message kind is variant: info | success | warning | danger
+[ ] C-NC-14 [auto]   Svelte: lowercase on* props are native events only  (N/A WC)
+[ ] C-NC-15 [auto]   motion is CSS: no animation switches, no literal durations
+[ ] C-NC-16 [semi]   internal verbs: no emit/sync/mirror/calculate/project/begin/finish/engage/apply/_on*; notify* reviewed
+[ ] C-NC-17 [manual] no bare positional booleans; find* only for walks
 
-Tier totals: 8 auto, 4 semi, 1 manual
+Tier totals: 11 auto, 5 semi, 2 manual
 ```
+
+---
+
+## C-NC-15 — Motion is CSS: no animation switches, no literal durations
+
+**Tier:** `[auto]`
+
+**How to verify:**
+```bash
+# 1. no on/off property for an animation (core `motion` is the one switch)
+grep -rnE "(configKey|attribute): ?'((is|should|has|can|enable|disable)[^']*([Aa]nimat|[Mm]otion|[Tt]ransition)|[^']*([Aa]nimat|[Mm]otion|[Tt]ransition)[^']*[Ee]nabled)[^']*'|(^|\s)(is|should|has|can|enable)[A-Za-z]*(Animation|Animated|Motion|Transitions?)(Enabled|Disabled)?\??\s*:" src/ --include=*.ts --include=*.svelte
+# 2. animation / transition times come from tokens, never a literal (var() fallbacks are fine)
+grep -rnE "(animation|transition)(-duration)?\s*:" src/ --include=*.css --include=*.svelte | sed -E 's/var\([^()]*(\([^()]*\)[^()]*)*\)//g' | grep -E "[ :,(][0-9]*\.?[0-9]+m?s\b" | grep -vE "[ :,]0m?s\b"
+```
+
+Skipped: tests, `dist/`, `src/dev/`, example routes, vendored core. A limit (`rowAnimationLimit`) or a
+duration is not a switch.
+
+**Pass:** both empty. Switch one animation off with its `--<prefix>-<what>-animation-duration: 0s`
+(core SPEC §12.16); its default is `var(--<prefix>-transition-*)`.
+
+---
+
+## C-NC-16 — Internal verbs come from the registry
+
+**Tier:** `[semi]`
+
+**What:** no function or method — private ones included — is named
+`emit*`, `sync*`, `mirror*`, `calculate*`, `project*`, `begin*`,
+`finish*`, `engage*`, `apply*` or `_on*` (D-NC-30). `notify*` is listed
+for review: it is right only for a visible user message.
+
+**How to verify:** `naming-conventions.checks.sh` runs a perl scanner
+over every `.ts` / `.js` / `.svelte` file under `src/` (and
+`packages/*/src`). It reads each file whole, so it finds:
+
+- methods: `[private|protected|static|async|…] [#]name<T>(params): Type {`,
+  with the signature on one line or split over several;
+- functions: `[export] [async] function name`;
+- arrow functions bound to a name: `const name = (…) =>`,
+  `private name = async (…) =>`.
+
+A call (`syncFoo(x);`, `this.syncFoo()`) reaches `;` before `{` and
+isn't a declaration. The same scan with `notify` lists the review
+names. Without perl the check is skipped.
+
+Skipped: tests, `dist/`, example routes, vendored core.
+
+**Pass:** no declaration listed; every `notify*` hit shows a message to
+the user. A name kept on purpose goes into `VALIDATION-NOTES.md` under
+`## C-NC-16 — …`. Mirrored code that keeps a sibling's name (e.g. a kit
+copy of a component function) is renamed when the sibling is.
+
+**Tag:** D-NC-30.
+
+---
+
+## C-NC-17 — Parameters and lookups
+
+**Tier:** `[manual]`
+
+**What:** no public or private function takes a bare positional
+boolean (`removeBranch(path, true)`) — it takes an options object with
+`is*` / `should*` keys; no parameter is accepted and ignored; a keyed
+lookup is `get*By*`, and `find*` is only a walk whose result may be
+absent (D-NC-30).
+
+**How to verify:** read the public API (`types.ts`, the element, the
+controller) and the call sites of boolean literals:
+`grep -rnE "\((\w+, )+(true|false)\)" src/` — every hit's parameter
+should be an options key instead.
+
+**Tag:** D-NC-30.

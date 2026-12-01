@@ -151,6 +151,12 @@ If B, justify briefly: ____________
 **Default set (use exactly these, no others):**
 
 - [ ] `Config` for the main configuration object.
+- [ ] `Options` for the settings argument of one function / method call
+      (`scrollToPath(path, options: ScrollToPathOptions)`). Never the
+      component's configuration — that is `Config`.
+- [ ] `Result` for what an operation returns when it reports an outcome
+      (success flag, counts, failed / skipped items) — `InsertArrayResult`,
+      `PasteResult`.
 - [ ] `EventDetail` for `CustomEvent.detail` payloads (web-components
       only).
 - [ ] `Context` for arguments passed to user-supplied rendering
@@ -160,8 +166,15 @@ If B, justify briefly: ____________
 - [ ] (none) for plain data models.
 
 **Migration case:** if the component has a legacy `Options` interface
-and a new `Config` interface, both may coexist with `Options` marked
-`@deprecated`. After one major version, drop `Options`.
+for its CONFIGURATION and a new `Config` interface, both may coexist with
+`Options` marked `@deprecated`. After one major version, drop `Options`.
+(Per-call `*Options` are a different thing and stay.)
+
+**Why `Options` / `Result` (2026-11-22):** web-components-core itself
+(`OpenMenuOptions`, `AnimateOutOptions`, `ShortcutOptions`, …) and both
+treeviews (`ExpandOptions`, `TreeMutationOptions`, `InsertArrayResult`,
+`PasteResult`, …) use them throughout; none of the other suffixes fits a
+per-call settings bag or an operation report.
 
 **Forbidden:** `Interface`, `Type`, `Data`, `Info`, `Object`, `Model`,
 or any `I*` prefix.
@@ -218,7 +231,7 @@ Component structure decisions:
 - D-CST-4 Service classes:               <list or "none">
 - D-CST-5 Side-layer files:              <list>
 - D-CST-6 Manager layer:                 A no / B yes — <reason>
-- D-CST-7 TS interface suffixes:         Config / EventDetail / Context / Spec / (none)
+- D-CST-7 TS interface suffixes:         Config / Options / Result / EventDetail / Context / Spec / (none)
 - D-CST-8 premature interfaces:          no / yes — <reason>
 - D-CST-9 Logic-class framework imports: A none / B Svelte runes only / C full
 ```

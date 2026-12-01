@@ -94,3 +94,20 @@ retired and must not show up on a different example later.
 See example-pages.md → "Codes are permanent".
 
 **Tag:** D-EP-2.
+
+## C-EP-5 — The shared localization page
+
+**Tier:** `[semi]`
+
+**How to verify:**
+```bash
+ls examples-localization.html && grep -o '<h2>LO[0-9]* · [^<]*' examples-localization.html
+```
+
+**Pass:** the page exists and its first six sections are, in order: instance `labels`, page-wide dictionary,
+`translateCallback`, screen-reader name / tooltip follow, `locale` + formatting, `shouldEscapeLabels` (a section
+that doesn't apply says so in one line); component extras after them.
+
+**Failure mode:** each component documents localization differently; a user can't find the page-wide dictionary
+in one and the escaping switch in another.
+

@@ -401,6 +401,11 @@ not both at once.
 3. Every `@import` (in load order — layers handle priority, but readers still benefit from sane ordering)
 4. Nothing else — no actual rules
 
+One exception to "every file is imported by `main.css`": in a package that ships several
+elements, a partial only one element needs may stay out of `main.css` and be loaded by that
+element's TS file through a Vite `?inline` import (`import s from './css/indicator.css?inline'`).
+C-CSS-5 accepts it; don't use it for anything the main element needs.
+
 Under the canonical strategy, **the Tier-1 and Tier-2 import block is
 identical across every component**. Only the Tier-3 lines vary.
 

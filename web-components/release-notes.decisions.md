@@ -28,6 +28,15 @@ final. See release-notes.md → "Which versions get notes".
   publishes one package. Only when the package directory is generated
   or wiped by the build; the notes then don't ship (D-RN-2 = B).
 
+A monorepo that publishes **several packages** applies A per package:
+
+- **Lockstep versions** (all packages always ship the same version): one
+  notes file per version, in the package consumers install; the other
+  packages' READMEs link to it ([release-notes.md](./release-notes.md)
+  → Location and shipping).
+- **Independent versions:** each published package has its own
+  `release-notes/`, by its own version.
+
 **Default:** A.
 
 **Don't:** put notes under `docs/` — `docs/` is the API reference
@@ -39,17 +48,23 @@ final. See release-notes.md → "Which versions get notes".
 
 ## D-RN-2 — Ship the notes in the npm tarball
 
-**Question:** Is `release-notes` listed in `package.json` `files`?
+**Question:** Which notes does `package.json` `files` ship?
 
 **Options:**
 
-- **A — Yes (default).** The upgrade guide is in `node_modules` next to
-  the code it describes; agents and offline readers find it without a
-  network round-trip.
-- **B — No.** Notes live in the repo only. Requires D-RN-1 = B or a
-  stated size constraint.
+- **A — The current version's file only (default).** `files` lists
+  `"release-notes/<version>.md"` for the version in `package.json`;
+  `/publish` updates the entry with the version bump. The upgrade guide
+  for exactly the installed version is in `node_modules`, where agents
+  and offline readers find it without a network round-trip; the older
+  notes stay in the repo (the README's "Earlier releases" line links
+  them).
+- **B — None.** Notes live in the repo only. Requires D-RN-1 = B.
 
-**Default:** A. The whole folder is text, typically < 100 KB.
+**Default:** A. Shipping the whole folder is not an option: it grows
+with every release (web-components-core reached 172 KB of rc notes by
+1.0.0-rc28), and an installed package only needs the guide to the
+version it is (user decision 2026-11-30).
 
 **Your pick:** ____________
 

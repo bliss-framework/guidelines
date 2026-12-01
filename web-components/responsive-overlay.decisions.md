@@ -191,6 +191,7 @@ D-RO-7 touch target min       : [A 44px | B 48px]
 D-RO-8 viewport unit          : [A dvh/dvw | B vh + JS]
 D-RO-9 safe-area insets       : [A max(base, env()) | B ignore]
 D-RO-10 container & scroll lock: [A fixed + overscroll-contain | B <dialog>/Popover top-layer]
+D-RO-11 keyboard on open       : [A down, fullscreen-autofocus opt-in (C-RO-18) | B always focused — edit in progress (grid)]
 ```
 
 ---

@@ -130,6 +130,10 @@ component on a dark page with multiple theming configurations.
 ls docs/test/dark-mode.html
 ```
 
+**Monorepo:** when the target is a package inside a monorepo, the same
+locations are also tried at the monorepo root (the nearest ancestor whose
+`package.json` has a `workspaces` field) — the fixture is shared there.
+
 **Pass:** Fixture exists, mounts the component at least once per signal that
 the component claims to support (per D-CS-5).
 
@@ -142,7 +146,8 @@ the component claims to support (per D-CS-5).
 **Tier:** `[semi]` — file existence + running `npx playwright test` returns exit code, but coverage match against D-CS-5 declared signals requires knowing the declared set
 
 **What:** A Playwright spec computes WCAG contrast ratios and asserts ≥ 3:1
-(non-text UI) or ≥ 4.5:1 (body text) for every signal the component supports.
+(non-text UI) or ≥ 4.5:1 (body text) for every signal the component supports, with the shared
+contrast helpers (testing.md, C-TE-7 — never a local copy of the maths).
 
 **How to verify:**
 ```bash

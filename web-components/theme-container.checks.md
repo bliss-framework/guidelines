@@ -253,8 +253,12 @@ another **non-`contents`** block-level value.
 grep -nE "^\s*display\s*:" src/css/*.css | grep -E "(:host|\.<prefix>-container)"
 ```
 
-**Pass:** A `display: block` (or `inline-block`) rule on the container.
-**Fail:** `display: contents`, or no `display` declaration at all
+**Pass:** A `display: block` (or `inline-block`) rule on the container,
+or a **documented zero-footprint host**: a `display: contents` whose own
+rule (selector through closing `}`) contains the comment marker
+`/* zero-footprint host: <reason> */` (see theme-container.md →
+"`display: block` — components must be visible").
+**Fail:** an unmarked `display: contents`, or no `display` declaration at all
 (custom-element default is inline; bare Svelte `<div>` is block but
 that's implicit and shouldn't be relied on).
 
