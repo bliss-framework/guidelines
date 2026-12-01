@@ -10,6 +10,13 @@ Categories used: **Added**, **Changed**, **Removed**, **Fixed**.
 
 ## 2026-12-01
 
+### Added
+
+- **The base test fails a spec on a `console.error`** (testing.md, base test table): the devkit's
+  console-error guard, next to the page-error guard and with the same opt-outs (`consoleErrors`
+  emptied by a test that provokes one, `ignoredConsoleErrors` for a browser's own noise). A component
+  that logs an error instead of throwing used to pass every spec.
+
 ### Changed
 
 - **Helper classes use the plural `Helpers` suffix** (component-structure.md class table):

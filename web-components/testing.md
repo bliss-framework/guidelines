@@ -75,6 +75,7 @@ The base test carries the fixtures every suite needs:
 | Fixture | Does |
 |---|---|
 | page-error guard (auto) | fails a test whose page threw an uncaught error — including at load. Opt out per test by emptying the list, with a comment why; a browser's own noise (WebKit's `ResizeObserver loop …`) goes in the `ignoredPageErrors` option, with a comment why — never the component's own errors. |
+| console-error guard (auto) | fails a test whose page logged a `console.error` — including at load, and the browser's own error for a failed request (a fixture's missing asset). A fixture page runs nothing of anyone else's, so an error is the component's. Warnings don't count. Same opt-outs as the page-error guard: a test that provokes an error on purpose asserts on `consoleErrors` and empties it, with a comment why; a browser's own noise goes in the `ignoredConsoleErrors` option, with a comment why — never the component's own errors. |
 | console capture | collects `console` warnings / errors for specs that assert on them (logging, deprecation warnings). |
 | fixed clock (option) | `page.clock.setFixedTime(…)` before every page — for date-dependent components. It fixes `Date` only; a test of timers (debounce, retry, tooltip delay) installs `page.clock` and advances it instead of sleeping. |
 
