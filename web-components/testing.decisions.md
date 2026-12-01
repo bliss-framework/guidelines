@@ -71,6 +71,9 @@ Read [testing.md](./testing.md) first if any of these questions don't make sense
 4. Local copies of shared helpers go (contrast, viewports, console, `logLines`) (C-TE-7).
 5. Fixed sleeps become state waits, `waitForAnimations`, `expectUnchanged` or `page.clock`, one
    spec at a time (C-TE-6).
+6. The error guards: a test that provokes an error names it with `expectConsoleErrors` /
+   `expectPageErrors` (C-TE-17); a made-up URL moves to a `.test` (loads) or `.invalid` (fails) host
+   (C-TE-19). What still fails after that is a real issue — fix it, don't mute it.
 
 A migration is done when doctor is green **and** the suite uses the shared recorders — the checks
 see the outward signs (`window.__*`, bare `goto`), not a page that kept its own log under a new name.

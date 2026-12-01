@@ -9,7 +9,7 @@ for the matching decision tags.
 
 Each check is tagged **`[auto]`**, **`[semi]`**, or **`[manual]`** — see
 [css-structure.checks.md](./css-structure.checks.md) for the meaning of each tier.
-`testing.checks.sh` runs C-TE-1 … C-TE-10 and C-TE-13, and lists C-TE-11 and C-TE-14 for review.
+`testing.checks.sh` runs C-TE-1 … C-TE-10, C-TE-13 and C-TE-16 … C-TE-19, and lists C-TE-11 and C-TE-14 for review.
 C-TE-15 needs the devkit's version ranges, so `kmwc doctor` runs it (its `deps` step).
 
 > **Applicability.** C-TE-1 … C-TE-12 are N/A for a package with no `playwright.config.*` at its
@@ -260,3 +260,54 @@ what the test asserts with it.
 and hide gaps the core helper would have exposed (2026-11-30: no repo used `/testing`).
 
 **Tag:** testing.md → "Helpers: core `/testing`".
+
+---
+
+## C-TE-17 — A provoked error is named, never emptied out
+
+**Tier:** `[auto]`
+
+**What:** no spec empties the base test's error lists (`consoleErrors.length = 0`,
+`pageErrors.length = 0`, `.splice(…)`). A test that provokes an error names it with
+`expectConsoleErrors(consoleErrors, [/…/])` / `expectPageErrors(pageErrors, [/…/])`.
+
+**Pass:** none found.
+
+**Failure mode:** emptying the list mutes every error of the test — an unrelated real one too — and
+proves nothing about the provoked one (the component may have stopped logging it).
+
+**Tag:** testing.md → "Errors a test provokes, and made-up URLs".
+
+---
+
+## C-TE-18 — `ignored*Errors`: a browser's noise, with a comment why
+
+**Tier:** `[auto]`
+
+**What:** each `ignoredPageErrors` / `ignoredConsoleErrors` entry has a comment on its line or the
+line above saying whose noise it is, and none names the component's own log (a logger tag,
+`[PREFIX:CATEGORY]`).
+
+**Pass:** every entry explained, none for the component's own log.
+
+**Failure mode:** an option set for the whole suite hides the component's own error in every test.
+
+**Tag:** testing.md → "The base test".
+
+---
+
+## C-TE-19 — Made-up URLs use `.test` / `.invalid`; nothing requests the internet
+
+**Tier:** `[auto]`
+
+**What:** a request in `e2e/` or `test/` — `src` / `srcset` / `poster`, `<link href>`, `url(…)`,
+`fetch(…)`, `goto(…)`, `import(…)` — goes to `localhost`, `127.0.0.1`, `[::1]`, a `*.test` host
+(fails uncounted, or loads with `shouldServeTestHosts`) or a `*.invalid` host (fails, uncounted). A plain `<a href>` is a link,
+not a request.
+
+**Pass:** none found to another host.
+
+**Failure mode:** a made-up host outside the reserved names fails the console-error guard (or, in
+the past, failed unseen), and a real one makes the suite depend on the network.
+
+**Tag:** testing.md → "Errors a test provokes, and made-up URLs".

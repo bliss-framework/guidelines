@@ -2,7 +2,7 @@
 # testing.checks.sh
 #
 # Mechanical Tier-1 ([auto]) checks for testing.checks.md.
-# Runs C-TE-1 … C-TE-8, C-TE-10, C-TE-13 and C-TE-16; lists C-TE-11 (literal viewports) and C-TE-14
+# Runs C-TE-1 … C-TE-8, C-TE-10, C-TE-13 and C-TE-16 … C-TE-19; lists C-TE-11 (literal viewports) and C-TE-14
 # (fakes of attachInternals) for review.
 # Skips [semi] C-TE-9 (browser projects), [manual] C-TE-12 and C-TE-15 (tool versions — kmwc doctor
 # runs it, since it needs the devkit's peerDependencies).
@@ -364,6 +364,80 @@ else
     N=$(printf '%s\n' "$COPIES" | grep -c .)
     record_fail "C-TE-16" "$N hand-written cop(ies) of a core /testing helper (use it, or mark the line // testing: allow — <reason>):
 $(printf '%s\n' "$COPIES" | indent_list)"
+  fi
+fi
+
+# -----------------------------------------------------------------------------
+# C-TE-17 — a provoked error is named, never emptied out
+# -----------------------------------------------------------------------------
+
+if [[ ! -d "$E2E_DIR" ]]; then
+  record_skip "C-TE-17" "no e2e/"
+else
+  EMPTIED=$(grep -rnE "(pageErrors|consoleErrors)[[:space:]]*(\.length[[:space:]]*=[[:space:]]*0|\.splice\()" "$E2E_DIR" --include='*.ts' --include='*.js' 2>/dev/null \
+            | grep -vE "^[^:]+:[0-9]+:[[:space:]]*(//|\*)" | relative)
+  if [[ -z "$EMPTIED" ]]; then
+    record_pass "C-TE-17 provoked errors are named (expectConsoleErrors / expectPageErrors), never emptied out"
+  else
+    N=$(printf '%s\n' "$EMPTIED" | grep -c .)
+    record_fail "C-TE-17" "$N emptied error list(s) — name what the test provoked with expectConsoleErrors / expectPageErrors:
+$(printf '%s\n' "$EMPTIED" | sed -E 's/[[:space:]]+/ /g' | indent_list)"
+  fi
+fi
+
+# -----------------------------------------------------------------------------
+# C-TE-18 — ignored*Errors: a browser's noise, with a comment why
+# -----------------------------------------------------------------------------
+
+if [[ ! -d "$E2E_DIR" ]]; then
+  record_skip "C-TE-18" "no e2e/"
+else
+  IGNORE_FINDINGS=""
+  while IFS= read -r hit; do
+    [[ -z "$hit" ]] && continue
+    hitFile="${hit%%:*}"; hitRest="${hit#*:}"; hitLine="${hitRest%%:*}"; hitText="${hitRest#*:}"
+    previousText=""
+    [[ "$hitLine" -gt 1 ]] && previousText=$(sed -n "$((hitLine - 1))p" "$hitFile")
+    if [[ "$hitText" != *"//"* && ! "$previousText" =~ ^[[:space:]]*(//|\*|/\*) ]]; then
+      IGNORE_FINDINGS+="$(printf '%s' "$hit" | relative) — no comment saying why"$'\n'
+    fi
+    # A logger tag ([PREFIX:CATEGORY]) is the component's own log line, not a browser's noise.
+    if printf '%s' "$hitText" | grep -qE "[A-Z][A-Z_]+\\\\?:[A-Z][A-Z_]+"; then
+      IGNORE_FINDINGS+="$(printf '%s' "$hit" | relative) — the component's own log (name it with expectConsoleErrors in the test)"$'\n'
+    fi
+  done < <(grep -rnE "ignored(Page|Console)Errors[[:space:]]*:" "$E2E_DIR" --include='*.ts' --include='*.js' 2>/dev/null)
+  if [[ -z "$IGNORE_FINDINGS" ]]; then
+    record_pass "C-TE-18 ignoredPageErrors / ignoredConsoleErrors: a browser's noise, each with a comment why"
+  else
+    N=$(printf '%s' "$IGNORE_FINDINGS" | grep -c .)
+    record_fail "C-TE-18" "$N ignored-error entr(ies) to fix:
+$(printf '%s' "$IGNORE_FINDINGS" | sed -E 's/[[:space:]]+/ /g' | indent_list)"
+  fi
+fi
+
+# -----------------------------------------------------------------------------
+# C-TE-19 — made-up URLs use reserved hosts; nothing requests the internet
+# -----------------------------------------------------------------------------
+
+# A request in a spec or fixture page (src / srcset / poster / <link href> / url() / fetch / goto /
+# import) to a host other than localhost, 127.0.0.1, [::1], *.test or *.invalid. A plain <a href>
+# is a link, not a request — not checked.
+URL_ROOTS=()
+[[ -d "$E2E_DIR" ]] && URL_ROOTS+=("$E2E_DIR")
+[[ -d "$TEST_DIR" ]] && URL_ROOTS+=("$TEST_DIR")
+if [[ ${#URL_ROOTS[@]} -eq 0 ]]; then
+  record_skip "C-TE-19" "no e2e/ or test/"
+else
+  REQUEST_PATTERN="((src|srcset|poster)[[:space:]]*[=:][[:space:]]*['\"\`]|<link[^>]*href=['\"]|url\([[:space:]]*['\"]?|fetch\([[:space:]]*['\"\`]|goto\([[:space:]]*['\"\`]|import\([[:space:]]*['\"\`])https?://[^/'\"\` )>]+"
+  ALLOWED_HOST_PATTERN="https?://(localhost|127\.0\.0\.1|\[::1\]|[A-Za-z0-9.-]+\.(test|invalid))(:[^/]*)?$"
+  REQUESTS=$(grep -rnoE "$REQUEST_PATTERN" "${URL_ROOTS[@]}" --include='*.ts' --include='*.js' --include='*.html' --include='*.css' 2>/dev/null \
+             | grep -vE "$ALLOWED_HOST_PATTERN" | relative)
+  if [[ -z "$REQUESTS" ]]; then
+    record_pass "C-TE-19 made-up URLs use .test / .invalid hosts; nothing requests the internet"
+  else
+    N=$(printf '%s\n' "$REQUESTS" | grep -c .)
+    record_fail "C-TE-19" "$N request(s) to a real host — a made-up URL takes .test (loads) or .invalid (fails); a real asset is a local file:
+$(printf '%s\n' "$REQUESTS" | indent_list)"
   fi
 fi
 

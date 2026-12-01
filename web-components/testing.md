@@ -74,10 +74,37 @@ The base test carries the fixtures every suite needs:
 
 | Fixture | Does |
 |---|---|
-| page-error guard (auto) | fails a test whose page threw an uncaught error — including at load. Opt out per test by emptying the list, with a comment why; a browser's own noise (WebKit's `ResizeObserver loop …`) goes in the `ignoredPageErrors` option, with a comment why — never the component's own errors. |
-| console-error guard (auto) | fails a test whose page logged a `console.error` — including at load, and the browser's own error for a failed request (a fixture's missing asset). A fixture page runs nothing of anyone else's, so an error is the component's. Warnings don't count. Same opt-outs as the page-error guard: a test that provokes an error on purpose asserts on `consoleErrors` and empties it, with a comment why; a browser's own noise goes in the `ignoredConsoleErrors` option, with a comment why — never the component's own errors. |
+| page-error guard (auto) | fails a test whose page threw an uncaught error — including at load. A test that throws one on purpose proves it with `expectPageErrors` (below); a browser's own noise (WebKit's `ResizeObserver loop …`) goes in the `ignoredPageErrors` option, with a comment why — never the component's own errors. |
+| console-error guard (auto) | fails a test whose page logged a `console.error` or whose request failed (`HTTP 404: <url>`, `request failed: <url> (…)` — recorded the same in every browser) — including at load. A fixture page runs nothing of anyone else's, so an error is the component's and a failed request a missing asset. Not counted: warnings, a cancelled request, a made-up `*.test` / `*.invalid` host that doesn't answer (below). A test that logs one on purpose proves it with `expectConsoleErrors`; a browser's own noise goes in the `ignoredConsoleErrors` option, with a comment why — never the component's own errors. |
+| `shouldServeTestHosts` (option) | `https://<anything>.test/…` answers 200 with an empty body of the type its extension names (a 1×1 PNG / SVG, `{}` for JSON, empty CSS / JS) — for a test that needs the load to succeed. Off by default: a route turns the page's HTTP cache off. A test's own `page.route` for the same URL wins. |
 | console capture | collects `console` warnings / errors for specs that assert on them (logging, deprecation warnings). |
 | fixed clock (option) | `page.clock.setFixedTime(…)` before every page — for date-dependent components. It fixes `Date` only; a test of timers (debounce, retry, tooltip delay) installs `page.clock` and advances it instead of sleeping. |
+
+### Errors a test provokes, and made-up URLs
+
+The guards fail a test on any error it didn't ask for — so a test that provokes one says which:
+
+```ts
+// The callback throws on purpose: the component must log it, and nothing else may go wrong.
+await expectConsoleErrors(consoleErrors, [/getValueFormatCallback threw/]);
+await expectPageErrors(pageErrors, [/provoked/]);
+```
+
+Each pattern must match an error before the timeout (the test fails if the component stops
+logging it), and only the matching errors are taken out — an unrelated error in the same test
+still fails it. A pattern names the error (the component's log prefix, its message): one that
+matches any text (`/.*/`) is refused. Never empty the list (`consoleErrors.length = 0`): that
+mutes the unrelated error too.
+
+A URL a test makes up uses a reserved host (RFC 6761 names, never resolvable): its request fails
+and the guard doesn't count it. `.invalid` when the load must fail (an `<img onerror>` payload, an
+unreachable data source); `.test` when it doesn't matter (an icon URL a CSS variable carries) — or,
+with `test.use({ shouldServeTestHosts: true })`, when it must load (an image's `onload`, data the
+component fetches). Any other URL is a real request: a local file that has to exist, never the
+internet.
+
+So a red guard is a real issue until shown otherwise: an error no test asked for, or a request to a
+file that isn't there.
 
 ## Fixture pages
 
@@ -344,6 +371,9 @@ unless approved, and take a new major through the devkit, not one repo at a time
 - A page hook under `events`, `calls`, `clipboard` or `kit`.
 - A local copy of a shared helper — fix the devkit instead.
 - `window.__*` page globals.
+- An emptied error list (`consoleErrors.length = 0`) — `expectConsoleErrors` / `expectPageErrors`
+  name what was provoked; an `ignored*Errors` entry for the component's own log.
+- A made-up URL outside `.test` / `.invalid`, or a request to the internet.
 - Pixel snapshots.
 - A unit test that stubs the API it tests (`attachInternals`) and asserts the stub.
 - A tool version picked per repo.

@@ -13,9 +13,15 @@ Categories used: **Added**, **Changed**, **Removed**, **Fixed**.
 ### Added
 
 - **The base test fails a spec on a `console.error`** (testing.md, base test table): the devkit's
-  console-error guard, next to the page-error guard and with the same opt-outs (`consoleErrors`
-  emptied by a test that provokes one, `ignoredConsoleErrors` for a browser's own noise). A component
+  console-error guard, next to the page-error guard and with the same opt-outs (a test that provokes
+  one names it — below; `ignoredConsoleErrors` for a browser's own noise). A component
   that logs an error instead of throwing used to pass every spec.
+- **Provoked errors are named, made-up URLs use reserved hosts** (testing.md "Errors a test provokes,
+  and made-up URLs"; C-TE-17 … C-TE-19). `expectConsoleErrors` / `expectPageErrors` wait for the
+  named error and take out only it — an unrelated error still fails the test; emptying the list is
+  gone. The guard records failed requests itself (`HTTP 404: <url>`) in every browser. A made-up
+  `*.test` / `*.invalid` host never counts (`shouldServeTestHosts` makes `*.test` load); any other
+  failed request is a real problem. `ignored*Errors` entries need a comment and may not name the component's own log.
 
 ### Changed
 
