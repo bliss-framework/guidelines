@@ -8,6 +8,16 @@ Categories used: **Added**, **Changed**, **Removed**, **Fixed**.
 
 ---
 
+## 2026-12-02
+
+### Changed
+
+- **testing.md — provoked console errors name the component's own words.** A logged `Error`'s
+  message is not in WebKit's console text (it prints just `Error`) and Chromium appends the stack, so
+  a pattern that includes either passes in one browser and fails in another (found rolling devkit
+  rc20 out to six components). A test that waits on Resource Timing entries for a failed load uses a
+  local missing file and names its 404 — WebKit records no entry for a host that never resolves.
+
 ## 2026-12-01
 
 ### Added

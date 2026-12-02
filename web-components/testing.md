@@ -92,8 +92,9 @@ await expectPageErrors(pageErrors, [/provoked/]);
 
 Each pattern must match an error before the timeout (the test fails if the component stops
 logging it), and only the matching errors are taken out — an unrelated error in the same test
-still fails it. A pattern names the error (the component's log prefix, its message): one that
-matches any text (`/.*/`) is refused. Never empty the list (`consoleErrors.length = 0`): that
+still fails it. A pattern names the error in the component's own words (its log prefix, the text it
+logs) — not a logged `Error`'s message, which WebKit leaves out (it prints just `Error`), nor the
+stack Chromium appends. One that matches any text (`/.*/`) is refused. Never empty the list (`consoleErrors.length = 0`): that
 mutes the unrelated error too.
 
 A URL a test makes up uses a reserved host (RFC 6761 names, never resolvable): its request fails
@@ -101,7 +102,9 @@ and the guard doesn't count it. `.invalid` when the load must fail (an `<img one
 unreachable data source); `.test` when it doesn't matter (an icon URL a CSS variable carries) — or,
 with `test.use({ shouldServeTestHosts: true })`, when it must load (an image's `onload`, data the
 component fetches). Any other URL is a real request: a local file that has to exist, never the
-internet.
+internet. One exception: a test that waits on the failed request itself (Resource Timing entries —
+WebKit records none for a host that never resolves) uses a local missing file and names its 404
+with `expectConsoleErrors` (`/^HTTP 404: .*/x-missing.png$/`).
 
 So a red guard is a real issue until shown otherwise: an error no test asked for, or a request to a
 file that isn't there.
