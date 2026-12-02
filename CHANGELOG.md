@@ -17,6 +17,9 @@ Categories used: **Added**, **Changed**, **Removed**, **Fixed**.
   a pattern that includes either passes in one browser and fails in another (found rolling devkit
   rc20 out to six components). A test that waits on Resource Timing entries for a failed load uses a
   local missing file and names its 404 — WebKit records no entry for a host that never resolves.
+- **testing.md — Firefox's "The invalid form control … is not focusable" is not counted** (devkit
+  rc21). Firefox logs it whenever a form-associated host can't take focus itself, yet still focuses
+  the validity anchor; Chromium's "An invalid form control …" (the anchor can't take focus) counts.
 
 ## 2026-12-01
 
