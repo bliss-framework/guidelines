@@ -20,6 +20,8 @@ Categories used: **Added**, **Changed**, **Removed**, **Fixed**.
 - **testing.md — Firefox's "The invalid form control … is not focusable" is not counted** (devkit
   rc21). Firefox logs it whenever a form-associated host can't take focus itself, yet still focuses
   the validity anchor; Chromium's "An invalid form control …" (the anchor can't take focus) counts.
+- **testing.md — Firefox's "Cross-Origin Request Blocked" about a made-up host is not counted**
+  either (a CSS mask or font on a reserved host); on a real host it counts.
 
 ## 2026-12-01
 
